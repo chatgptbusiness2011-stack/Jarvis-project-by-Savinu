@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — REMINDERS</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">⏲</span>
+    <h1>REMINDERS</h1>
+    <span class="sh-status" id="status">LOADING…</span>
+  </header>
+
+  <main class="sub-main" style="flex-direction:column">
+    <div id="rows" class="rows"></div>
+  </main>
+
+  <footer class="sub-inbar" style="clip-path:none;gap:10px">
+    <input id="msg" class="hud-input" style="flex:2;border:none;background:transparent"
+           placeholder="REMINDER MESSAGE…" spellcheck="false">
+    <input id="time" class="hud-input" style="flex:1"
+           placeholder="in 30 minutes / at 3:00 PM" spellcheck="false">
+    <button id="add" class="hud-btn">SET</button>
+  </footer>
+
+<script>
+"use strict";
+const API = `${location.protocol}//${location.hostname}:5000`;
+const $ = (id) => document.getElementById(id);
+
+async function load() {
+  try {
+    const r = await fetch(`${API}/api/reminders`);
+    const data = await r.json();
+    const rows = $("rows");
+    rows.innerHTML = "";
+    const items = data.reminders || [];
+    items.forEach((rem, i) => {
+      const div = document.createElement("div");
+      const done = ["cancelled", "completed", "done", "expired"].includes(String(rem.status || "").toLowerCase());
+      div.className = "row" + (done ? " done" : "");
+      const when = rem.trigger_time || rem.time || "";
+      div.innerHTML = `
+        <span class="r-msg"></span>
+        <span class="r-time">${String(when).replace("T", " ").slice(0, 16)}</span>
+        <button class="hud-btn danger" data-i="${i}">✕</button>`;
+      div.querySelector(".r-msg").textContent = rem.message || "(no message)";
+      div.querySelector("button").onclick = async (e) => {
+        await fetch(`${API}/api/reminders/${e.target.dataset.i}`, { method: "DELETE" });
+        load();
+      };
+      rows.appendChild(div);
+    });
+    if (!items.length) rows.innerHTML = '<div class="empty-note">NO ACTIVE REMINDERS</div>';
+    $("status").textContent = `${items.length} SCHEDULED`;
+  } catch {
+    $("status").textContent = "CORE UNREACHABLE";
+  }
+}
+
+$("add").addEventListener("click", async () => {
+  const message = $("msg").value.trim();
+  const time = $("time").value.trim();
+  if (!message || !time) return;
+  $("status").textContent = "SCHEDULING…";
+  const r = await fetch(`${API}/api/reminders`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message, time }),
+  });
+  const data = await r.json();
+  if (data.success) { $("msg").value = ""; $("time").value = ""; }
+  else $("status").textContent = "FAILED: " + (data.error || data.message || "?");
+  load();
+});
+[$("msg"), $("time")].forEach((el) =>
+  el.addEventListener("keydown", (e) => { if (e.key === "Enter") $("add").click(); }));
+
+load();
+setInterval(load, 10000);
+</script>
+</body>
+</html>

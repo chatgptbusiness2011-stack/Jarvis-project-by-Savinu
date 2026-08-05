@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — X-RAY HUD</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+  .sub-main { flex-direction: row; }
+  #stage {
+    position: relative; flex: 1; min-height: 0;
+    background: #000; border: 1px solid var(--panel-line);
+    overflow: hidden;
+    clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px),
+                       calc(100% - 18px) 100%, 0 100%, 0 18px);
+  }
+  #cam, #gl, #overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  #cam.mirror, #gl.mirror, #overlay.mirror { transform: scaleX(-1); }
+
+  .ov { position: absolute; pointer-events: none; z-index: 3; }
+  .corner { width: 46px; height: 46px; border: 2px solid var(--cyan); opacity: 0.9;
+            filter: drop-shadow(0 0 6px rgba(0,229,255,0.7)); }
+  .c-tl { top: 14px; left: 14px; border-right: none; border-bottom: none; }
+  .c-tr { top: 14px; right: 14px; border-left: none; border-bottom: none; }
+  .c-bl { bottom: 14px; left: 14px; border-right: none; border-top: none; }
+  .c-br { bottom: 14px; right: 14px; border-left: none; border-top: none; }
+
+  #mode-tag {
+    top: 20px; left: 74px;
+    font-family: var(--font-mono); font-size: 13px; letter-spacing: 3px;
+    color: var(--cyan); text-shadow: 0 0 10px rgba(0,229,255,0.7);
+  }
+  #cam-ts {
+    bottom: 22px; right: 74px; font-family: var(--font-mono);
+    font-size: 11px; letter-spacing: 2px; color: var(--cyan-soft);
+  }
+  #cam-err {
+    inset: 0; display: none; align-items: center; justify-content: center;
+    color: var(--red); font-size: 13px; letter-spacing: 3px; text-align: center;
+    z-index: 5; background: rgba(0,0,0,0.6);
+  }
+
+  #side { width: 250px; display: flex; flex-direction: column; gap: 10px; }
+  .ctl-btn {
+    background: rgba(0,229,255,0.07); color: var(--cyan-soft);
+    border: 1px solid var(--cyan-dim); cursor: pointer;
+    font-family: var(--font-head); font-size: 11px; letter-spacing: 2px;
+    padding: 11px 12px; text-align: left; transition: all 0.2s ease;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  .ctl-btn:hover { background: rgba(0,229,255,0.18); }
+  .ctl-btn.on {
+    color: var(--green); border-color: rgba(70,224,140,0.6);
+    background: rgba(70,224,140,0.1);
+  }
+  #plog {
+    flex: 1; min-height: 0; overflow-y: auto;
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    padding: 8px 10px; font-family: var(--font-mono); font-size: 10px;
+    line-height: 1.7; color: var(--text-dim);
+  }
+  #plog::-webkit-scrollbar { width: 4px; }
+  #plog::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+  #plog .hl { color: var(--cyan-soft); }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">◫</span>
+    <h1>X-RAY HUD</h1>
+    <span class="sh-status" id="status">LOADING NEURAL NET…</span>
+    <span class="sh-status" id="fps"></span>
+  </header>
+
+  <main class="sub-main">
+    <div id="stage">
+      <video id="cam" class="mirror" autoplay playsinline muted></video>
+      <canvas id="gl" class="mirror"></canvas>
+      <canvas id="overlay" class="mirror"></canvas>
+      <div class="ov corner c-tl"></div><div class="ov corner c-tr"></div>
+      <div class="ov corner c-bl"></div><div class="ov corner c-br"></div>
+      <div class="ov" id="mode-tag">X-RAY // STANDBY</div>
+      <div class="ov" id="cam-ts"></div>
+      <div class="ov" id="cam-err">⚠ OPTICS OFFLINE<br><br>CAMERA PERMISSION DENIED OR DEVICE BUSY</div>
+    </div>
+
+    <aside id="side">
+      <button id="b-mirror" class="ctl-btn on">⇋ MIRROR VIEW: ON</button>
+      <button id="b-int"    class="ctl-btn">☢ INTENSITY: HIGH</button>
+      <button id="b-freeze" class="ctl-btn">❄ FREEZE SCAN: OFF</button>
+      <button id="b-snap"   class="ctl-btn">◉ SNAPSHOT</button>
+      <div id="plog"></div>
+      <div style="font-size:9px;letter-spacing:1px;color:var(--text-dim);line-height:1.8">
+        🙌 RAISE BOTH HANDS — X-RAY PANE SNAPS<br>
+        &nbsp;&nbsp;&nbsp;&nbsp;TO YOUR THUMBS + INDEX FINGERS<br>
+        🤏 MOVE HANDS CLOSER — PANE SHRINKS<br>
+        🔄 ROTATE HANDS — PANE BENDS &amp; TWISTS<br>
+        ✋ DROP A HAND — PANE POWERS DOWN
+      </div>
+    </aside>
+  </main>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $ = (id) => document.getElementById(id);
+const log = (t, hl = false) => {
+  const d = document.createElement("div");
+  if (hl) d.className = "hl";
+  d.textContent = "» " + t;
+  $("plog").appendChild(d);
+  while ($("plog").childElementCount > 60) $("plog").firstChild.remove();
+  $("plog").scrollTop = 1e9;
+};
+
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+/* ── state ── */
+let mirror = true, frozen = false, lm = null, stream = null;
+let intensity = 1.0;
+const INT_LEVELS = [["HIGH", 1.0], ["MED", 0.75], ["LOW", 0.5]];
+let intIdx = 0;
+let paneAlpha = 0;            // fades the pane in/out
+let scanPct = 0;              // fake "scan progress" readout
+let wasActive = false;
+
+/* ── camera ── */
+async function startCam() {
+  try {
+    if (DEMO) { startDemoFeed(); return; }
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+    });
+    $("cam").srcObject = stream;
+    await $("cam").play();
+    $("cam-err").style.display = "none";
+  } catch {
+    $("cam-err").style.display = "flex";
+    $("status").textContent = "OPTICS FAILED";
+  }
+}
+
+/* ── hand landmarker (2 hands) ── */
+async function loadModel() {
+  if (DEMO) { $("status").textContent = "DEMO FEED"; return; }
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const localModel = `${location.protocol}//${location.hostname}:5000/models/hand_landmarker.task`;
+  const fallback = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  let modelPath = localModel;
+  try { const r = await fetch(localModel, { method: "HEAD" }); if (!r.ok) modelPath = fallback; }
+  catch { modelPath = fallback; }
+  lm = await HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: modelPath, delegate: "GPU" },
+    runningMode: "VIDEO", numHands: 2,
+  });
+  log("dual-hand landmarker online", true);
+  if ($("cam-err").style.display !== "flex")
+    $("status").textContent = "RAISE BOTH HANDS";
+}
+
+/* ═══════════════════ WebGL x-ray pane ═══════════════════
+   A (GW+1)x(GH+1) rubber mesh whose 4 corners are pinned to the
+   thumb + index fingertips of both hands. Vertices are bilinear
+   blends of the corners plus a spring-lagged "cloth sag" term, so
+   the pane stretches, shrinks and twists into a bow-tie exactly
+   like corner-pinned rubber. The fragment shader samples the live
+   video *in screen space* — a true see-through window — and turns
+   it into an x-ray: inverted luminance on a deep-blue palette with
+   hot cyan-white edges, scanlines and flicker.                     */
+const GW = 28, GH = 20;
+const glc = $("gl");
+const gl = glc.getContext("webgl", { premultipliedAlpha: false, alpha: true });
+
+const VS = `
+attribute vec2 aPos;      // vertex position, normalized 0..1 video space
+varying vec2 vUV;
+void main() {
+  vUV = aPos;             // screen-space sampling: uv == where the vertex sits
+  gl_Position = vec4(aPos.x * 2.0 - 1.0, 1.0 - aPos.y * 2.0, 0.0, 1.0);
+}`;
+
+const FS = `
+precision mediump float;
+varying vec2 vUV;
+uniform sampler2D uTex;
+uniform vec2 uTexel;
+uniform float uTime, uIntensity, uAlpha;
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+void main() {
+  // subtle glassy refraction so the pane feels like bent material
+  vec2 uv = vUV + vec2(sin(vUV.y * 42.0 + uTime * 2.1),
+                       cos(vUV.x * 38.0 - uTime * 1.7)) * uTexel * 1.4;
+
+  float c  = luma(texture2D(uTex, uv).rgb);
+  float tl = luma(texture2D(uTex, uv + uTexel * vec2(-1,-1)).rgb);
+  float tc = luma(texture2D(uTex, uv + uTexel * vec2( 0,-1)).rgb);
+  float tr = luma(texture2D(uTex, uv + uTexel * vec2( 1,-1)).rgb);
+  float ml = luma(texture2D(uTex, uv + uTexel * vec2(-1, 0)).rgb);
+  float mr = luma(texture2D(uTex, uv + uTexel * vec2( 1, 0)).rgb);
+  float bl = luma(texture2D(uTex, uv + uTexel * vec2(-1, 1)).rgb);
+  float bc = luma(texture2D(uTex, uv + uTexel * vec2( 0, 1)).rgb);
+  float br = luma(texture2D(uTex, uv + uTexel * vec2( 1, 1)).rgb);
+
+  float gx = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl);
+  float gy = (bl + 2.0 * bc + br) - (tl + 2.0 * tc + tr);
+  float edge = clamp(length(vec2(gx, gy)) * 1.6, 0.0, 1.0);
+
+  float inv = pow(1.0 - c, 1.55);                       // x-ray inversion
+  vec3 col = mix(vec3(0.004, 0.05, 0.11),               // bright bg -> void blue
+                 vec3(0.05, 0.55, 0.85), inv);          // dark matter -> cyan
+  col += vec3(0.75, 0.98, 1.0) * pow(inv, 3.0) * 0.85;  // dense cores burn white
+  col += vec3(0.80, 1.0, 1.0) * smoothstep(0.16, 0.65, edge) * 1.15; // bone edges
+
+  col *= 0.90 + 0.10 * sin(vUV.y * 780.0 + uTime * 9.0);          // scanlines
+  col += (hash(uv * (100.0 + mod(uTime, 10.0))) - 0.5) * 0.06;    // film grain
+  col *= 0.95 + 0.05 * sin(uTime * 21.0);                         // flicker
+
+  gl_FragColor = vec4(col * uIntensity, uAlpha);
+}`;
+
+function shader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+  throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+
+const aPos = gl.getAttribLocation(prog, "aPos");
+const uTex = gl.getUniformLocation(prog, "uTex");
+const uTexel = gl.getUniformLocation(prog, "uTexel");
+const uTime = gl.getUniformLocation(prog, "uTime");
+const uIntensity = gl.getUniformLocation(prog, "uIntensity");
+const uAlpha = gl.getUniformLocation(prog, "uAlpha");
+
+const verts = new Float32Array((GW + 1) * (GH + 1) * 2);
+const vbo = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, verts.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+const idx = [];
+for (let y = 0; y < GH; y++)
+  for (let x = 0; x < GW; x++) {
+    const i = y * (GW + 1) + x;
+    idx.push(i, i + 1, i + GW + 1, i + 1, i + GW + 2, i + GW + 1);
+  }
+const ibo = gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+/* ── rubber physics: 4 corner springs + a lazy centre spring ──
+   Corners chase the fingertips slightly underdamped (rubber snap);
+   the centre chases the corner average with a softer spring, and
+   its lag bows the whole sheet — that's the "bendable" feel.      */
+function spring(k, d) { return { x: 0, y: 0, vx: 0, vy: 0, k, d, live: false }; }
+const corners = [spring(210, 20), spring(210, 20), spring(210, 20), spring(210, 20)];
+const centre = spring(95, 13);
+
+function stepSpring(s, tx, ty, dt) {
+  if (!s.live) { s.x = tx; s.y = ty; s.vx = s.vy = 0; s.live = true; return; }
+  s.vx += (s.k * (tx - s.x) - s.d * s.vx) * dt;
+  s.vy += (s.k * (ty - s.y) - s.d * s.vy) * dt;
+  s.x += s.vx * dt; s.y += s.vy * dt;
+}
+
+function buildMesh(time) {
+  const [c0, c1, c2, c3] = corners;   // TL TR BR BL (in video space)
+  const bx = centre.x - (c0.x + c1.x + c2.x + c3.x) / 4;
+  const by = centre.y - (c0.y + c1.y + c2.y + c3.y) / 4;
+  let p = 0;
+  for (let gy = 0; gy <= GH; gy++) {
+    const v = gy / GH;
+    for (let gx = 0; gx <= GW; gx++) {
+      const u = gx / GW;
+      let x = (1 - u) * (1 - v) * c0.x + u * (1 - v) * c1.x + u * v * c2.x + (1 - u) * v * c3.x;
+      let y = (1 - u) * (1 - v) * c0.y + u * (1 - v) * c1.y + u * v * c2.y + (1 - u) * v * c3.y;
+      const sag = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+      x += bx * sag * 0.9; y += by * sag * 0.9;
+      x += Math.sin(time * 1.8 + u * 6.0 + v * 3.0) * 0.0016 * sag;  // idle shimmer
+      y += Math.cos(time * 2.2 + v * 5.0) * 0.0016 * sag;
+      verts[p++] = x; verts[p++] = y;
+    }
+  }
+}
+
+/* ── glowing frame drawn on the 2D overlay, tracing the bent mesh edge ── */
+const octx = $("overlay").getContext("2d");
+function boundaryPath(w, h) {
+  const P = (i) => [verts[i * 2] * w, verts[i * 2 + 1] * h];
+  const pts = [];
+  for (let x = 0; x <= GW; x++) pts.push(P(x));                          // top
+  for (let y = 1; y <= GH; y++) pts.push(P(y * (GW + 1) + GW));          // right
+  for (let x = GW - 1; x >= 0; x--) pts.push(P(GH * (GW + 1) + x));      // bottom
+  for (let y = GH - 1; y >= 1; y--) pts.push(P(y * (GW + 1)));           // left
+  return pts;
+}
+
+function drawFrame(w, h, alpha) {
+  octx.clearRect(0, 0, w, h);
+  if (alpha < 0.02) return;
+  const pts = boundaryPath(w, h);
+  octx.save();
+  octx.globalAlpha = alpha;
+  octx.beginPath();
+  octx.moveTo(pts[0][0], pts[0][1]);
+  for (const [x, y] of pts) octx.lineTo(x, y);
+  octx.closePath();
+  octx.shadowColor = "rgba(0,229,255,0.9)";
+  octx.shadowBlur = 22;
+  octx.strokeStyle = "rgba(170,244,255,0.95)";
+  octx.lineWidth = 2.5;
+  octx.stroke();
+  octx.shadowBlur = 0;
+
+  // faint inner grid so the bending reads on camera
+  octx.strokeStyle = "rgba(0,229,255,0.14)";
+  octx.lineWidth = 1;
+  for (let gy = 4; gy < GH; gy += 4) {
+    octx.beginPath();
+    for (let gx = 0; gx <= GW; gx++) {
+      const i = gy * (GW + 1) + gx;
+      const x = verts[i * 2] * w, y = verts[i * 2 + 1] * h;
+      gx ? octx.lineTo(x, y) : octx.moveTo(x, y);
+    }
+    octx.stroke();
+  }
+  for (let gx = 4; gx < GW; gx += 4) {
+    octx.beginPath();
+    for (let gy = 0; gy <= GH; gy++) {
+      const i = gy * (GW + 1) + gx;
+      const x = verts[i * 2] * w, y = verts[i * 2 + 1] * h;
+      gy ? octx.lineTo(x, y) : octx.moveTo(x, y);
+    }
+    octx.stroke();
+  }
+
+  // corner target reticles on the fingertips
+  octx.strokeStyle = "rgba(190,250,255,0.95)";
+  octx.lineWidth = 2;
+  for (const c of corners) {
+    const x = c.x * w, y = c.y * h;
+    octx.beginPath(); octx.arc(x, y, 9, 0, 7); octx.stroke();
+    octx.beginPath();
+    octx.moveTo(x - 15, y); octx.lineTo(x - 5, y);
+    octx.moveTo(x + 5, y); octx.lineTo(x + 15, y);
+    octx.moveTo(x, y - 15); octx.lineTo(x, y - 5);
+    octx.moveTo(x, y + 5); octx.lineTo(x, y + 15);
+    octx.stroke();
+  }
+
+  // readout above the top edge (unmirrored text)
+  const tl = corners[0], tr = corners[1];
+  const mx = ((tl.x + tr.x) / 2) * w, my = Math.min(tl.y, tr.y) * h - 16;
+  octx.font = "600 13px 'Consolas', monospace";
+  octx.fillStyle = "rgba(160,240,255,0.95)";
+  octx.shadowColor = "rgba(0,229,255,0.8)";
+  octx.shadowBlur = 8;
+  octx.save();
+  if (mirror) { octx.translate(mx, my); octx.scale(-1, 1); octx.translate(-mx, -my); }
+  octx.textAlign = "center";
+  octx.fillText(`◢ X-RAY ${frozen ? "FROZEN" : "SCAN " + scanPct.toFixed(0) + "%"} ◣`, mx, my);
+  octx.restore();
+  octx.restore();
+}
+
+/* ── fingertips → pane corners ──
+   Each hand contributes its index tip (top corner) and thumb tip
+   (bottom corner); left-most hand owns the left edge. Rotating a
+   hand swings its two corners, so the pane twists exactly with
+   your wrists — cross them and it folds into a bow-tie.           */
+function cornerTargets(hands) {
+  let [a, b] = hands;
+  if (a[0].x > b[0].x) [a, b] = [b, a];
+  return [
+    [a[8].x, a[8].y],   // TL: left index tip
+    [b[8].x, b[8].y],   // TR: right index tip
+    [b[4].x, b[4].y],   // BR: right thumb tip
+    [a[4].x, a[4].y],   // BL: left thumb tip
+  ];
+}
+
+/* ── demo feed (?demo=1): synthetic scene + scripted hands so the
+   pane can be exercised without a physical camera ── */
+let demoHands = null;
+function startDemoFeed() {
+  const dc = document.createElement("canvas");
+  dc.width = 1280; dc.height = 720;
+  const d = dc.getContext("2d");
+  const t0 = performance.now();
+  (function paint() {
+    const t = (performance.now() - t0) / 1000;
+    const g = d.createLinearGradient(0, 0, 0, 720);
+    g.addColorStop(0, "#cfd8dc"); g.addColorStop(1, "#78909c");
+    d.fillStyle = g; d.fillRect(0, 0, 1280, 720);
+    d.fillStyle = "#37474f"; d.fillRect(80, 120, 220, 380);   // "furniture"
+    d.fillStyle = "#90a4ae"; d.fillRect(980, 90, 200, 300);
+    d.fillStyle = "#263238";                                   // "person"
+    d.beginPath(); d.arc(640, 300 + Math.sin(t) * 8, 90, 0, 7); d.fill();
+    d.fillRect(520, 390, 240, 330);
+    d.fillStyle = "#111"; d.beginPath();
+    d.arc(605, 285, 12, 0, 7); d.arc(675, 285, 12, 0, 7); d.fill();
+    d.fillRect(600, 330, 80, 10);
+    requestAnimationFrame(paint);
+  })();
+  $("cam").srcObject = dc.captureStream(30);
+  $("cam").play();
+  $("cam-err").style.display = "none";
+  // two scripted hands: drift apart/together and roll to show the twist
+  setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    const spread = 0.21 + 0.09 * Math.sin(t * 0.6);
+    const roll = 0.9 * Math.sin(t * 0.45);
+    const mk = (cx, s) => {
+      const h = [];
+      h[0] = { x: cx, y: 0.62 };
+      h[8] = { x: cx + Math.sin(roll) * 0.10 * s, y: 0.30 + (1 - Math.cos(roll)) * 0.16 };
+      h[4] = { x: cx + 0.05 * s - Math.sin(roll) * 0.02 * s, y: 0.58 };
+      return h;
+    };
+    demoHands = [mk(0.5 - spread, 1), mk(0.5 + spread, -1)];
+  }, 33);
+  log("demo feed online — scripted hands", true);
+}
+
+/* ── per-frame loop ── */
+let lastT = performance.now(), frames = 0, prevFrame = performance.now();
+const bootT = performance.now();
+
+function loop() {
+  requestAnimationFrame(loop);
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const now = performance.now();
+  const dt = Math.min((now - prevFrame) / 1000, 0.05);
+  prevFrame = now;
+  const time = (now - bootT) / 1000;
+
+  if (glc.width !== v.videoWidth) {
+    glc.width = v.videoWidth; glc.height = v.videoHeight;
+    $("overlay").width = v.videoWidth; $("overlay").height = v.videoHeight;
+    gl.viewport(0, 0, glc.width, glc.height);
+    gl.uniform2f(uTexel, 1 / glc.width, 1 / glc.height);
+  }
+
+  frames++;
+  if (now - lastT > 1000) { $("fps").textContent = frames + " FPS"; frames = 0; lastT = now; }
+
+  // hands
+  let hands = null;
+  if (DEMO) hands = demoHands;
+  else if (lm) {
+    const res = lm.detectForVideo(v, now);
+    if (res.landmarks?.length >= 2) hands = res.landmarks;
+  }
+
+  const active = !!hands;
+  if (active) {
+    const tgt = cornerTargets(hands);
+    corners.forEach((s, i) => stepSpring(s, tgt[i][0], tgt[i][1], dt));
+    const ax = tgt.reduce((s, p) => s + p[0], 0) / 4;
+    const ay = tgt.reduce((s, p) => s + p[1], 0) / 4;
+    stepSpring(centre, ax, ay, dt);
+    scanPct = Math.min(100, scanPct + dt * 34);
+  } else {
+    corners.forEach((s) => (s.live = false));
+    centre.live = false;
+    scanPct = 0;
+  }
+  if (active !== wasActive) {
+    wasActive = active;
+    $("mode-tag").textContent = active ? "X-RAY // ACTIVE" : "X-RAY // STANDBY";
+    if (!DEMO) $("status").textContent = active ? "PANE LOCKED TO HANDS" : "RAISE BOTH HANDS";
+    log(active ? "both hands acquired — pane deployed" : "hand lost — pane retracted", true);
+  }
+  paneAlpha += ((active ? 1 : 0) - paneAlpha) * Math.min(1, dt * 9);
+
+  // upload the live frame unless the scan is frozen
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (!frozen) {
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); }
+    catch { return; }
+  }
+
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (paneAlpha > 0.02 && corners[0].live) {
+    buildMesh(time);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts);
+    gl.uniform1f(uTime, time);
+    gl.uniform1f(uIntensity, intensity);
+    gl.uniform1f(uAlpha, 0.97 * paneAlpha);
+    gl.uniform1i(uTex, 0);
+    gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_SHORT, 0);
+    drawFrame(glc.width, glc.height, paneAlpha);
+  } else {
+    octx.clearRect(0, 0, $("overlay").width, $("overlay").height);
+  }
+}
+
+/* ── controls ── */
+$("b-mirror").addEventListener("click", () => {
+  mirror = !mirror;
+  for (const id of ["cam", "gl", "overlay"]) $(id).classList.toggle("mirror", mirror);
+  $("b-mirror").classList.toggle("on", mirror);
+  $("b-mirror").textContent = `⇋ MIRROR VIEW: ${mirror ? "ON" : "OFF"}`;
+});
+$("b-int").addEventListener("click", () => {
+  intIdx = (intIdx + 1) % INT_LEVELS.length;
+  const [name, val] = INT_LEVELS[intIdx];
+  intensity = val;
+  $("b-int").textContent = `☢ INTENSITY: ${name}`;
+  log("emitter intensity » " + name);
+});
+$("b-freeze").addEventListener("click", () => {
+  frozen = !frozen;
+  $("b-freeze").classList.toggle("on", frozen);
+  $("b-freeze").textContent = `❄ FREEZE SCAN: ${frozen ? "ON" : "OFF"}`;
+  log(frozen ? "scan frozen — move the pane over the still" : "live scan resumed", true);
+});
+$("b-snap").addEventListener("click", () => {
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext("2d");
+  if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(v, 0, 0);
+  g.drawImage(glc, 0, 0);
+  g.drawImage($("overlay"), 0, 0);
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = `jarvis_xray_${Date.now()}.png`;
+  a.click();
+  log("x-ray frame captured");
+});
+
+setInterval(() => {
+  $("cam-ts").textContent = new Date().toLocaleString("en-GB") + " · XR-01";
+}, 500);
+
+/* ── boot ── */
+await startCam();
+try { await loadModel(); } catch (e) {
+  $("status").textContent = "NEURAL NET FAILED";
+  log("model load failed: " + e.message);
+}
+log("x-ray emitter calibrated", true);
+loop();
+</script>
+</body>
+</html>

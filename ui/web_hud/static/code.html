@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — CODE</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+  body.sub { padding: 12px 14px; }
+  .sub-main { gap: 12px; }
+
+  /* left: conversation */
+  #left { flex: 1.15; display: flex; flex-direction: column; min-width: 0; }
+  #stream {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 6px 4px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  #stream::-webkit-scrollbar { width: 5px; }
+  #stream::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+
+  .ev { animation: msgIn 0.3s ease; font-size: 13px; line-height: 1.55; }
+  .ev .tag {
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px;
+    padding: 1px 7px; margin-right: 8px; border: 1px solid; vertical-align: 1px;
+  }
+  .ev.user   { color: #e8d9bf; }
+  .ev.user   .tag { color: var(--amber); border-color: var(--amber); }
+  .ev.think  { color: var(--text-dim); font-style: italic; font-family: var(--font-mono); font-size: 11.5px; }
+  .ev.tool   { color: var(--cyan-soft); font-family: var(--font-mono); font-size: 12px; }
+  .ev.tool   .tag { color: var(--cyan); border-color: var(--cyan-dim); }
+  .ev.result { color: var(--text); font-family: var(--font-mono); font-size: 11px;
+               background: rgba(0,229,255,0.04); border-left: 2px solid var(--cyan-dim);
+               padding: 6px 10px; white-space: pre-wrap; max-height: 220px; overflow-y: auto; }
+  .ev.result::-webkit-scrollbar { width: 4px; }
+  .ev.result::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+  .ev.answer { color: var(--text); text-shadow: 0 0 6px rgba(0,229,255,0.2);
+               border-left: 2px solid var(--cyan); padding: 8px 12px;
+               background: rgba(0,229,255,0.05); white-space: pre-wrap; }
+  .ev.error  { color: var(--red); font-family: var(--font-mono); font-size: 12px; }
+  .ev.system { color: var(--green); font-family: var(--font-mono); font-size: 11px; }
+  .ev img { max-width: 100%; margin-top: 6px; border: 1px solid var(--panel-line); }
+  .ev pre { background: #04121a; border: 1px solid var(--panel-line); padding: 8px 10px;
+            overflow-x: auto; font-size: 11.5px; color: #cfe; margin: 6px 0; }
+  .ev code { font-family: var(--font-mono); color: #9ff2ff; }
+
+  /* right: live browser */
+  #right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #browser-wrap {
+    flex: 1; min-height: 0; position: relative;
+    background: #05121a; border: 1px solid var(--panel-line);
+    display: flex; flex-direction: column;
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px),
+                       calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  #url-bar {
+    display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+    border-bottom: 1px solid var(--cyan-faint);
+    font-family: var(--font-mono); font-size: 11px; color: var(--cyan-soft);
+  }
+  #url-bar .dots { display: flex; gap: 5px; }
+  #url-bar .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--cyan-dim); display: block; }
+  #url-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+  #browser-view {
+    flex: 1; min-height: 0; position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #browser-view img { width: 100%; height: 100%; object-fit: contain; }
+  #browser-idle {
+    text-align: center; color: var(--text-dim); font-size: 11px; letter-spacing: 3px;
+    padding: 20px; line-height: 2;
+  }
+  #browser-scan {
+    position: absolute; left: 0; right: 0; height: 2px; top: 0; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    opacity: 0; box-shadow: 0 0 12px var(--cyan);
+  }
+  #browser-wrap.live #browser-scan { animation: bscan 2.2s linear infinite; opacity: 1; }
+  @keyframes bscan { 0% { top: 0; } 100% { top: 100%; } }
+  #browser-status {
+    padding: 6px 12px; border-top: 1px solid var(--cyan-faint);
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px; color: var(--text-dim);
+  }
+
+  .thinking-dots::after { content: "▋"; animation: blink 0.8s infinite; color: var(--cyan); }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">⌬</span>
+    <h1>JARVIS CODE</h1>
+    <span class="sh-status" id="status">CONNECTING…</span>
+    <select id="model-select" class="hud-select" title="Coding model"></select>
+    <button id="stop-btn" class="hud-btn danger" style="display:none">■ STOP</button>
+  </header>
+
+  <main class="sub-main">
+    <section id="left">
+      <div id="stream">
+        <div class="ev system"><span class="tag">SYS</span>JARVIS Code online. A fully autonomous coding agent — it reads and writes files, runs commands, and browses the web to complete real tasks. Describe what you want built.</div>
+      </div>
+    </section>
+
+    <section id="right">
+      <div id="browser-wrap">
+        <div id="url-bar">
+          <span class="dots"><i></i><i></i><i></i></span>
+          <span id="url-text">no active session</span>
+        </div>
+        <div id="browser-view">
+          <div id="browser-scan"></div>
+          <div id="browser-idle">◈ LIVE BROWSER<br>the agent's web view appears here<br>when it browses</div>
+          <img id="browser-img" style="display:none" alt="">
+        </div>
+        <div id="browser-status">BROWSER IDLE</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="sub-inbar">
+    <span class="cmd-prefix" style="color:var(--cyan);font-size:20px">»</span>
+    <input id="cmd" type="text" spellcheck="false" autocomplete="off"
+           placeholder="DESCRIBE A CODING TASK — e.g. 'build a snake game in python and run it'…" />
+    <button id="run" class="hud-btn">EXECUTE</button>
+  </footer>
+
+<script>
+"use strict";
+const API = `${location.protocol}//${location.hostname}:5000`;
+const $ = (id) => document.getElementById(id);
+let ws = null, busy = false, thinkingEl = null;
+
+/* ── rendering ── */
+function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
+function fmt(text) {
+  // minimal markdown: fenced code + inline code
+  let html = esc(text);
+  html = html.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, l, c) => `<pre><code>${c.replace(/&lt;/g,'&lt;')}</code></pre>`);
+  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+  return html;
+}
+function addEv(cls, tag, text, { html = false, img = null } = {}) {
+  const el = document.createElement("div");
+  el.className = "ev " + cls;
+  let inner = tag ? `<span class="tag">${tag}</span>` : "";
+  if (text) inner += html ? fmt(text) : esc(text);
+  el.innerHTML = inner;
+  if (img) {
+    const im = document.createElement("img");
+    im.src = "data:image/jpeg;base64," + img;
+    el.appendChild(im);
+  }
+  $("stream").appendChild(el);
+  $("stream").scrollTop = 1e9;
+  return el;
+}
+
+/* ── browser panel ── */
+function setBrowser(url, frameB64, live) {
+  const wrap = $("browser-wrap");
+  if (live !== undefined) wrap.classList.toggle("live", live);
+  if (url) $("url-text").textContent = url;
+  if (frameB64) {
+    $("browser-idle").style.display = "none";
+    const img = $("browser-img");
+    img.style.display = "block";
+    img.src = "data:image/jpeg;base64," + frameB64;
+  }
+}
+
+/* ── websocket ── */
+function connect() {
+  ws = new WebSocket(`ws://${location.hostname}:5000/ws/code`);
+  ws.onopen = () => { $("status").textContent = "ENGINE READY"; };
+  ws.onclose = () => { $("status").textContent = "LINK LOST — RETRYING"; setTimeout(connect, 2500); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    switch (m.type) {
+      case "agent": handleAgent(m); break;
+      case "final":
+        if (thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
+        if (m.content) addEv("answer", "DONE", m.content, { html: true });
+        break;
+      case "busy":
+        busy = m.busy;
+        $("run").textContent = busy ? "WORKING…" : "EXECUTE";
+        $("stop-btn").style.display = busy ? "inline-block" : "none";
+        $("status").textContent = busy ? "AGENT WORKING…" : "ENGINE READY";
+        break;
+      case "browser":
+        handleBrowser(m); break;
+      case "browser_frame":
+        setBrowser(m.url, m.image, true);
+        $("browser-status").textContent = "● LIVE  " + (m.url || "");
+        break;
+    }
+  };
+}
+
+function handleAgent(m) {
+  if (thinkingEl && m.kind !== "thinking") { thinkingEl.remove(); thinkingEl = null; }
+  switch (m.kind) {
+    case "thinking":
+      if (!thinkingEl) thinkingEl = addEv("think", "THINK", "");
+      thinkingEl.innerHTML = `<span class="tag">THINK</span>${esc(m.content)}<span class="thinking-dots"></span>`;
+      $("stream").scrollTop = 1e9;
+      break;
+    case "tool_call":
+      addEv("tool", (m.tool || "TOOL").toUpperCase(), m.content);
+      break;
+    case "tool_result":
+      addEv("result", null, m.content, { img: m.image });
+      break;
+    case "response":
+      addEv("answer", "JARVIS", m.content, { html: true });
+      break;
+    case "error":
+      addEv("error", "ERROR", m.content);
+      break;
+    case "system":
+      addEv("system", "SYS", m.content);
+      break;
+  }
+}
+
+function handleBrowser(m) {
+  const map = {
+    browser_init: "launching browser…",
+    browser_navigating: "navigating → " + m.detail,
+    browser_loaded: "loaded " + m.detail,
+    browser_scrolling: "scrolling…",
+    browser_scrolled: "scrolled",
+    browser_extracting: "reading page…",
+    browser_screenshot: "capturing…",
+    browser_screenshot_done: "captured",
+    browser_error: "error: " + m.detail,
+  };
+  $("browser-status").textContent = "● " + (map[m.event] || m.event);
+  $("browser-wrap").classList.add("live");
+  if (m.event === "browser_navigating" || m.event === "browser_loaded") $("url-text").textContent = m.detail;
+}
+
+/* ── models ── */
+async function initModels() {
+  try {
+    const r = await fetch(`${API}/api/models`);
+    const data = await r.json();
+    const sel = $("model-select");
+    sel.innerHTML = "";
+    for (const m of data.code || []) {
+      const o = document.createElement("option");
+      o.value = m; o.textContent = m;
+      sel.appendChild(o);
+    }
+    sel.onchange = () => send({ action: "set_model", content: sel.value });
+  } catch { setTimeout(initModels, 4000); }
+}
+
+/* ── send ── */
+const send = (o) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
+function run() {
+  const text = $("cmd").value.trim();
+  if (!text || busy) return;
+  $("cmd").value = "";
+  addEv("user", "YOU", text);
+  send({ action: "run_command", content: text });
+}
+
+$("run").addEventListener("click", run);
+$("stop-btn").addEventListener("click", () => send({ action: "stop" }));
+$("cmd").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+connect();
+initModels();
+$("cmd").focus();
+</script>
+</body>
+</html>

@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — PORTAL</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+  .sub-main { flex-direction: row; }
+  #stage {
+    position: relative; flex: 1; min-height: 0;
+    background: #000; border: 1px solid var(--panel-line);
+    overflow: hidden;
+    clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px),
+                       calc(100% - 18px) 100%, 0 100%, 0 18px);
+  }
+  #cam, #gl, #overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  #cam.mirror, #gl.mirror, #overlay.mirror { transform: scaleX(-1); }
+
+  .ov { position: absolute; pointer-events: none; z-index: 3; }
+  .corner { width: 46px; height: 46px; border: 2px solid #ffab40; opacity: 0.9;
+            filter: drop-shadow(0 0 6px rgba(255,150,40,0.7)); }
+  .c-tl { top: 14px; left: 14px; border-right: none; border-bottom: none; }
+  .c-tr { top: 14px; right: 14px; border-left: none; border-bottom: none; }
+  .c-bl { bottom: 14px; left: 14px; border-right: none; border-top: none; }
+  .c-br { bottom: 14px; right: 14px; border-left: none; border-top: none; }
+
+  #mode-tag {
+    top: 20px; left: 74px;
+    font-family: var(--font-mono); font-size: 13px; letter-spacing: 3px;
+    color: #ffab40; text-shadow: 0 0 10px rgba(255,150,40,0.7);
+  }
+  #cam-ts {
+    bottom: 22px; right: 74px; font-family: var(--font-mono);
+    font-size: 11px; letter-spacing: 2px; color: rgba(255,190,120,0.8);
+  }
+  #cam-err {
+    inset: 0; display: none; align-items: center; justify-content: center;
+    color: var(--red); font-size: 13px; letter-spacing: 3px; text-align: center;
+    z-index: 5; background: rgba(0,0,0,0.6);
+  }
+
+  #side { width: 250px; display: flex; flex-direction: column; gap: 10px; }
+  .ctl-btn {
+    background: rgba(255,150,40,0.07); color: rgba(255,200,140,0.9);
+    border: 1px solid rgba(255,150,40,0.35); cursor: pointer;
+    font-family: var(--font-head); font-size: 11px; letter-spacing: 2px;
+    padding: 11px 12px; text-align: left; transition: all 0.2s ease;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  .ctl-btn:hover { background: rgba(255,150,40,0.2); }
+  .ctl-btn.on {
+    color: var(--green); border-color: rgba(70,224,140,0.6);
+    background: rgba(70,224,140,0.1);
+  }
+  #plog {
+    flex: 1; min-height: 0; overflow-y: auto;
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    padding: 8px 10px; font-family: var(--font-mono); font-size: 10px;
+    line-height: 1.7; color: var(--text-dim);
+  }
+  #plog::-webkit-scrollbar { width: 4px; }
+  #plog::-webkit-scrollbar-thumb { background: rgba(255,150,40,0.5); }
+  #plog .hl { color: #ffc880; }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">◍</span>
+    <h1>PORTAL</h1>
+    <span class="sh-status" id="status">LOADING NEURAL NET…</span>
+    <span class="sh-status" id="fps"></span>
+  </header>
+
+  <main class="sub-main">
+    <div id="stage">
+      <video id="cam" class="mirror" autoplay playsinline muted></video>
+      <canvas id="gl" class="mirror"></canvas>
+      <canvas id="overlay" class="mirror"></canvas>
+      <div class="ov corner c-tl"></div><div class="ov corner c-tr"></div>
+      <div class="ov corner c-bl"></div><div class="ov corner c-br"></div>
+      <div class="ov" id="mode-tag">GATEWAY // DORMANT</div>
+      <div class="ov" id="cam-ts"></div>
+      <div class="ov" id="cam-err">⚠ OPTICS OFFLINE<br><br>CAMERA PERMISSION DENIED OR DEVICE BUSY</div>
+    </div>
+
+    <aside id="side">
+      <button id="b-dest"   class="ctl-btn">✦ DESTINATION: NEBULA</button>
+      <button id="b-mirror" class="ctl-btn on">⇋ MIRROR VIEW: ON</button>
+      <button id="b-close"  class="ctl-btn">◍ COLLAPSE PORTAL</button>
+      <button id="b-snap"   class="ctl-btn">◉ SNAPSHOT</button>
+      <div id="plog"></div>
+      <div style="font-size:9px;letter-spacing:1px;color:var(--text-dim);line-height:1.8">
+        🤏 PINCH (THUMB+INDEX) — TRACE A CIRCLE<br>
+        ⭕ CLOSE THE LOOP — PORTAL IGNITES<br>
+        ✊ FIST — COLLAPSE THE GATEWAY<br>
+        ✦ SWITCH DESTINATION ANY TIME
+      </div>
+    </aside>
+  </main>
+
+<script type="module">
+import { HandLandmarker, FilesetResolver } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $ = (id) => document.getElementById(id);
+const log = (t, hl = false) => {
+  const d = document.createElement("div");
+  if (hl) d.className = "hl";
+  d.textContent = "» " + t;
+  $("plog").appendChild(d);
+  while ($("plog").childElementCount > 60) $("plog").firstChild.remove();
+  $("plog").scrollTop = 1e9;
+};
+
+const DEMO = new URLSearchParams(location.search).has("demo");
+
+/* ── state ── */
+let mirror = true, lm = null, stream = null;
+let state = "IDLE";                 // IDLE | OPENING | OPEN | CLOSING
+let open01 = 0;                     // ignition progress 0..1
+let portal = null;                  // { cx, cy, r }  (mirrored video space, aspect-corrected y units)
+let destIdx = 0;
+const DESTS = ["NEBULA", "MIRROR DIM"];
+let trail = [];                     // fingertip history [{x, y, t}]
+let sparks = [];                    // particle pool
+let aspect = 16 / 9;                // videoWidth / videoHeight
+
+/* ── camera ── */
+async function startCam() {
+  try {
+    if (DEMO) { startDemoFeed(); return; }
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+    });
+    $("cam").srcObject = stream;
+    await $("cam").play();
+    $("cam-err").style.display = "none";
+  } catch {
+    $("cam-err").style.display = "flex";
+    $("status").textContent = "OPTICS FAILED";
+  }
+}
+
+/* ── hand landmarker ── */
+async function loadModel() {
+  if (DEMO) { $("status").textContent = "DEMO FEED"; return; }
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const localModel = `${location.protocol}//${location.hostname}:5000/models/hand_landmarker.task`;
+  const fallback = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  let modelPath = localModel;
+  try { const r = await fetch(localModel, { method: "HEAD" }); if (!r.ok) modelPath = fallback; }
+  catch { modelPath = fallback; }
+  lm = await HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: modelPath, delegate: "GPU" },
+    runningMode: "VIDEO", numHands: 1,
+  });
+  log("hand landmarker online", true);
+  if ($("cam-err").style.display !== "flex")
+    $("status").textContent = "TRACE A CIRCLE TO OPEN A GATEWAY";
+}
+
+/* ── gestures (single hand) ──
+   Tracing uses the thumb+index pinch — the same gesture (and the
+   same 0.04/0.07 hysteresis thresholds) as the camera HUD's click. */
+let pinchOn = false;
+function gestureOf(h) {
+  const up = (tip, pip) => h[tip].y < h[pip].y - 0.02;
+  const idx = up(8, 6), mid = up(12, 10), rng = up(16, 14), pky = up(20, 18);
+  if (!idx && !mid && !rng && !pky && !pinchOn) return "FIST";
+  const d = Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y);
+  pinchOn = pinchOn ? d < 0.07 : d < 0.04;
+  if (pinchOn) return "PINCH";
+  return "OPEN";
+}
+
+/* ═══════════════════ WebGL portal interior ═══════════════════
+   Full-screen quad; the fragment shader carves the portal disk in
+   screen space (everything outside is transparent) and fills the
+   inside with the destination: a procedural nebula starfield, or
+   the live camera folded into a kaleidoscopic "mirror dimension".
+   The rim gets a molten orange glow + heat shimmer.               */
+const glc = $("gl");
+const gl = glc.getContext("webgl", { premultipliedAlpha: false, alpha: true });
+
+const VS = `
+attribute vec2 aPos;
+varying vec2 vUV;
+void main() {
+  vUV = aPos;
+  gl_Position = vec4(aPos.x * 2.0 - 1.0, 1.0 - aPos.y * 2.0, 0.0, 1.0);
+}`;
+
+const FS = `
+precision mediump float;
+varying vec2 vUV;
+uniform sampler2D uTex;
+uniform float uTime, uOpen, uAspect, uMode;
+uniform vec2 uCenter;         /* portal centre, video uv */
+uniform float uRadius;        /* portal radius, y-units  */
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+             mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.1; a *= 0.5; }
+  return v;
+}
+
+vec3 nebula(vec2 p, float t) {           /* p: portal-local, -1..1 disk */
+  float ang = t * 0.05;
+  p = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * p;
+  vec3 col = vec3(0.01, 0.0, 0.03);
+  float n1 = fbm(p * 2.4 + vec2(t * 0.03, 0.0));
+  float n2 = fbm(p * 4.0 - vec2(0.0, t * 0.02) + 7.3);
+  col += vec3(0.35, 0.08, 0.55) * pow(n1, 2.2) * 1.6;   /* violet clouds  */
+  col += vec3(0.05, 0.25, 0.65) * pow(n2, 2.6) * 1.4;   /* indigo wisps   */
+  col += vec3(1.0, 0.55, 0.15) * pow(fbm(p * 3.0 + 3.7), 6.0) * 2.2; /* embers */
+  /* star layers */
+  for (int i = 1; i <= 3; i++) {
+    float fi = float(i);
+    vec2 sp = p * (6.0 + fi * 7.0) + fi * 17.0 + vec2(t * 0.01 * fi, 0.0);
+    vec2 cell = floor(sp);
+    float s = hash(cell);
+    vec2 pos = fract(sp) - 0.5;
+    float star = smoothstep(0.08, 0.0, length(pos)) * step(0.82, s);
+    col += vec3(0.9, 0.95, 1.0) * star * (0.6 + 0.4 * sin(t * 3.0 + s * 40.0));
+  }
+  return col;
+}
+
+vec3 mirrorDim(vec2 p, vec2 c, float t) { /* kaleidoscoped live feed */
+  float r = length(p), a = atan(p.y, p.x);
+  float sector = 3.14159 / 3.0;
+  a = abs(mod(a, sector * 2.0) - sector);  /* six-fold fold */
+  r += 0.05 * sin(r * 14.0 - t * 2.0);     /* breathing warp */
+  vec2 q = c + vec2(cos(a), sin(a)) * r * uRadius * vec2(1.0 / uAspect, 1.0);
+  vec3 col = texture2D(uTex, clamp(q, 0.0, 1.0)).rgb;
+  col = mix(col, col.grb * vec3(0.7, 1.1, 0.9), 0.6);  /* emerald grade */
+  col += vec3(0.1, 0.5, 0.3) * pow(fbm(p * 5.0 + t * 0.2), 3.0);
+  return col;
+}
+
+void main() {
+  vec2 d = (vUV - uCenter) * vec2(uAspect, 1.0);
+  float dist = length(d);
+  float r = uRadius * uOpen;
+  if (dist > r || r < 0.001) discard;
+
+  vec2 p = d / max(r, 0.001);              /* -1..1 inside the disk */
+  /* heat shimmer near the rim */
+  float rim = smoothstep(0.62, 1.0, dist / r);
+  p += vec2(noise(p * 9.0 + uTime * 2.0) - 0.5,
+            noise(p * 9.0 - uTime * 1.7 + 5.0) - 0.5) * 0.10 * rim;
+
+  vec3 col = (uMode < 0.5) ? nebula(p, uTime) : mirrorDim(p, uCenter, uTime);
+
+  /* molten rim: orange-gold emission burning inward */
+  float burn = smoothstep(0.70, 0.995, dist / r);
+  float flick = 0.75 + 0.25 * noise(vec2(atan(d.y, d.x) * 6.0, uTime * 6.0));
+  col = mix(col, vec3(1.05, 0.45, 0.08) * flick * 2.2, burn * 0.9);
+  col += vec3(1.0, 0.8, 0.3) * pow(burn, 6.0) * 2.0;
+
+  /* dark vignette so the world inside feels deep */
+  col *= 1.0 - 0.35 * pow(dist / r, 2.0) * (1.0 - burn);
+
+  float alpha = uOpen * (0.92 + 0.08 * flick);
+  gl_FragColor = vec4(col, alpha);
+}`;
+
+function shader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+  throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,
+  new Float32Array([0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, "aPos");
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+const U = {};
+for (const n of ["uTex", "uTime", "uOpen", "uAspect", "uMode", "uCenter", "uRadius"])
+  U[n] = gl.getUniformLocation(prog, n);
+
+const tex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+/* ── circle recognition on the fingertip trail ──
+   Points live in mirrored, aspect-corrected space so a circle in
+   the air is a circle in the numbers. A trace ignites when the
+   swept angle around the running centroid passes a full turn and
+   the radius stays coherent (σ/μ < 0.3).                          */
+const TRAIL_LIFE = 2.5;
+function tryIgnite(now) {
+  const pts = trail.filter((p) => now - p.t < TRAIL_LIFE);
+  if (pts.length < 28) return null;
+  let cx = 0, cy = 0;
+  for (const p of pts) { cx += p.x; cy += p.y; }
+  cx /= pts.length; cy /= pts.length;
+  let mu = 0;
+  for (const p of pts) mu += Math.hypot(p.x - cx, p.y - cy);
+  mu /= pts.length;
+  if (mu < 0.07 || mu > 0.46) return null;
+  let dev = 0;
+  for (const p of pts) dev += (Math.hypot(p.x - cx, p.y - cy) - mu) ** 2;
+  dev = Math.sqrt(dev / pts.length);
+  if (dev / mu > 0.30) return null;
+  let sweep = 0, prev = Math.atan2(pts[0].y - cy, pts[0].x - cx);
+  for (let i = 1; i < pts.length; i++) {
+    let a = Math.atan2(pts[i].y - cy, pts[i].x - cx);
+    let da = a - prev;
+    if (da > Math.PI) da -= 2 * Math.PI;
+    if (da < -Math.PI) da += 2 * Math.PI;
+    sweep += da; prev = a;
+  }
+  if (Math.abs(sweep) < 6.0) return null;
+  return { cx, cy, r: mu };
+}
+
+/* ── ignition audio: a synthesized crackle-whoosh ── */
+let actx = null;
+function igniteSound() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    const dur = 0.9, sr = actx.sampleRate;
+    const buf = actx.createBuffer(1, sr * dur, sr);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) {
+      const t = i / sr;
+      ch[i] = (Math.random() * 2 - 1) * Math.exp(-t * 3.5) *
+              (0.4 + 0.6 * Math.sin(t * 90));
+    }
+    const src = actx.createBufferSource();
+    src.buffer = buf;
+    const bp = actx.createBiquadFilter();
+    bp.type = "bandpass"; bp.frequency.value = 900; bp.Q.value = 0.8;
+    bp.frequency.exponentialRampToValueAtTime(300, actx.currentTime + dur);
+    const g = actx.createGain();
+    g.gain.value = 0.5;
+    src.connect(bp).connect(g).connect(actx.destination);
+    src.start();
+  } catch { /* audio blocked — portals are silent today */ }
+}
+
+/* ── spark particles (2D overlay, additive) ── */
+const octx = $("overlay").getContext("2d");
+function emitRing(count, w, h, speedScale = 1) {
+  if (!portal) return;
+  const rpx = portal.r * h;                 // ac-units → px (w/aspect === h)
+  const cxpx = portal.cx / aspect * w, cypx = portal.cy * h;
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const tang = (Math.random() < 0.5 ? 1 : -1) * (60 + Math.random() * 160) * speedScale;
+    const rad = (Math.random() - 0.2) * 90 * speedScale;
+    sparks.push({
+      x: cxpx + Math.cos(a) * rpx,
+      y: cypx + Math.sin(a) * rpx,
+      vx: -Math.sin(a) * tang + Math.cos(a) * rad,
+      vy: Math.cos(a) * tang + Math.sin(a) * rad + 25,
+      life: 0, max: 0.35 + Math.random() * 0.5,
+      size: 1 + Math.random() * 2.2,
+      warm: Math.random(),
+    });
+  }
+  while (sparks.length > 900) sparks.shift();
+}
+
+function drawSparks(dt, w, h) {
+  octx.save();
+  octx.globalCompositeOperation = "lighter";
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.life += dt;
+    if (s.life > s.max) { sparks.splice(i, 1); continue; }
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.vy += 130 * dt;                        // grinder-spark gravity
+    const k = 1 - s.life / s.max;
+    const r = 255, g2 = Math.round(120 + 110 * s.warm * k), b = Math.round(30 * k);
+    octx.fillStyle = `rgba(${r},${g2},${b},${(0.85 * k).toFixed(3)})`;
+    octx.fillRect(s.x - s.size / 2, s.y - s.size / 2, s.size * (0.6 + k), s.size * (0.6 + k));
+  }
+  octx.restore();
+}
+
+/* ── ember trail while tracing ── */
+function drawTrail(now, w, h) {
+  const pts = trail.filter((p) => now - p.t < 1.2);
+  if (pts.length < 2) return;
+  octx.save();
+  octx.globalCompositeOperation = "lighter";
+  octx.lineCap = "round";
+  for (let i = 1; i < pts.length; i++) {
+    const age = (now - pts[i].t) / 1.2;
+    octx.strokeStyle = `rgba(255,${Math.round(190 - 120 * age)},40,${(0.9 * (1 - age)).toFixed(3)})`;
+    octx.lineWidth = 5 * (1 - age) + 1;
+    octx.beginPath();
+    octx.moveTo(pts[i - 1].x / aspect * w, pts[i - 1].y * h);
+    octx.lineTo(pts[i].x / aspect * w, pts[i].y * h);
+    octx.stroke();
+  }
+  octx.restore();
+}
+
+/* ── portal rim ring on the overlay (bright core over the shader glow) ── */
+function drawRim(time, w, h) {
+  if (!portal || open01 < 0.02) return;
+  const x = portal.cx / aspect * w, y = portal.cy * h, r = portal.r * h * open01;
+  octx.save();
+  octx.globalCompositeOperation = "lighter";
+  octx.shadowColor = "rgba(255,140,20,0.9)";
+  octx.shadowBlur = 18;
+  octx.strokeStyle = "rgba(255,200,90,0.9)";
+  octx.lineWidth = 3;
+  octx.beginPath(); octx.arc(x, y, r, 0, 7); octx.stroke();
+  octx.shadowBlur = 0;
+  /* three rotating energy arcs */
+  octx.strokeStyle = "rgba(255,160,50,0.75)";
+  octx.lineWidth = 5;
+  for (let i = 0; i < 3; i++) {
+    const a0 = time * (1.2 + i * 0.35) + i * 2.1;
+    octx.beginPath(); octx.arc(x, y, r + 4 + i * 3, a0, a0 + 0.9); octx.stroke();
+  }
+  octx.restore();
+}
+
+/* ── demo feed (?demo=1): synthetic room + scripted finger ── */
+let demoHand = null, demoT0 = null;
+function startDemoFeed() {
+  const dc = document.createElement("canvas");
+  dc.width = 1280; dc.height = 720;
+  const d = dc.getContext("2d");
+  const t0 = performance.now();
+  (function paint() {
+    const t = (performance.now() - t0) / 1000;
+    const g = d.createLinearGradient(0, 0, 0, 720);
+    g.addColorStop(0, "#cfd8dc"); g.addColorStop(1, "#78909c");
+    d.fillStyle = g; d.fillRect(0, 0, 1280, 720);
+    d.fillStyle = "#37474f"; d.fillRect(80, 120, 220, 380);
+    d.fillStyle = "#263238";
+    d.beginPath(); d.arc(640, 320 + Math.sin(t) * 8, 90, 0, 7); d.fill();
+    d.fillRect(520, 410, 240, 310);
+    requestAnimationFrame(paint);
+  })();
+  $("cam").srcObject = dc.captureStream(30);
+  $("cam").play();
+  $("cam-err").style.display = "none";
+  log("demo feed online — scripted finger", true);
+}
+function demoHandAt(nowMs) {
+  if (demoT0 === null) demoT0 = nowMs;
+  const t = ((nowMs - demoT0) / 1000) % 14;
+  const mkHand = (fx, fy, pose) => {          // pose: POINT | FIST | OPEN
+    const h = [];
+    h[0] = { x: fx, y: fy + 0.22 };
+    const set = (tip, pip, upN) => {
+      h[pip] = { x: fx + (tip - 12) * 0.004, y: fy + 0.10 };
+      h[tip] = { x: fx + (tip - 12) * 0.004, y: fy + 0.10 + (upN ? -0.08 : 0.05) };
+    };
+    set(8, 6, pose === "PINCH" || pose === "OPEN");
+    set(12, 10, pose === "OPEN");
+    set(16, 14, pose === "OPEN");
+    set(20, 18, pose === "OPEN");
+    h[8] = { x: fx, y: fy };                  // fingertip exactly at (fx, fy)
+    h[6] = { x: fx, y: fy + (pose === "PINCH" || pose === "OPEN" ? 0.08 : -0.03) };
+    h[4] = pose === "PINCH" ? { x: fx + 0.01, y: fy }        // thumb touching index
+                            : { x: fx - 0.04, y: fy + 0.12 };
+    return h;
+  };
+  if (t < 2.0) {                              // trace a circle, 1.15 turns in 2 s
+    const a = -Math.PI / 2 + (t / 2.0) * Math.PI * 2.3;
+    return mkHand(0.5 + Math.cos(a) * 0.13, 0.45 + Math.sin(a) * 0.16, "PINCH");
+  }
+  if (t < 6.5) return mkHand(0.78, 0.75, "OPEN");    // admire the gateway
+  if (t < 8.0) return mkHand(0.78, 0.75, "FIST");    // collapse it
+  if (t < 10) return mkHand(0.75, 0.72, "OPEN");
+  return null;                                       // hand away
+}
+
+/* ── state transitions ── */
+function ignite(c, quiet = false) {
+  portal = c;
+  state = "OPENING";
+  $("mode-tag").textContent = "GATEWAY // IGNITING";
+  $("status").textContent = "GATEWAY OPENING";
+  log(`circle closed — igniting portal (r=${c.r.toFixed(2)})`, true);
+  trail = [];
+  if (!quiet) igniteSound();
+  const w = $("overlay").width, h = $("overlay").height;
+  emitRing(260, w, h, 1.8);                   // ignition burst
+}
+function collapse() {
+  if (state !== "OPEN" && state !== "OPENING") return;
+  state = "CLOSING";
+  $("mode-tag").textContent = "GATEWAY // COLLAPSING";
+  log("gateway collapsing", true);
+}
+
+/* ── per-frame ── */
+let lastT = performance.now(), frames = 0, prevFrame = performance.now();
+const bootT = performance.now();
+let lastGesture = null;
+
+function tick(now, dt) {
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const time = (now - bootT) / 1000;
+  const nowS = now / 1000;
+
+  if (glc.width !== v.videoWidth) {
+    glc.width = v.videoWidth; glc.height = v.videoHeight;
+    $("overlay").width = v.videoWidth; $("overlay").height = v.videoHeight;
+    gl.viewport(0, 0, glc.width, glc.height);
+    aspect = v.videoWidth / v.videoHeight;
+  }
+  const w = glc.width, h = glc.height;
+
+  frames++;
+  if (now - lastT > 1000) { $("fps").textContent = frames + " FPS"; frames = 0; lastT = now; }
+
+  /* hand → gesture → trail / collapse */
+  let hand = null;
+  if (DEMO) hand = demoHandAt(now);
+  else if (lm) hand = lm.detectForVideo(v, now).landmarks?.[0] || null;
+
+  let gesture = null;
+  if (hand) {
+    gesture = gestureOf(hand);
+    if (gesture === "PINCH" && state === "IDLE") {
+      // mirrored + aspect-corrected pinch point (midway thumb ↔ index)
+      trail.push({ x: (1 - (hand[4].x + hand[8].x) / 2) * aspect,
+                   y: (hand[4].y + hand[8].y) / 2, t: nowS });
+      if (trail.length > 200) trail.shift();
+      const c = tryIgnite(nowS);
+      if (c) ignite(c);
+    }
+    if (gesture === "FIST" && state === "OPEN" && lastGesture !== "FIST") collapse();
+    lastGesture = gesture;
+  } else lastGesture = null;
+  trail = trail.filter((p) => nowS - p.t < TRAIL_LIFE);
+
+  /* portal life-cycle */
+  if (state === "OPENING") {
+    open01 = Math.min(1, open01 + dt / 0.6);
+    if (open01 >= 1) {
+      state = "OPEN";
+      $("mode-tag").textContent = "GATEWAY // STABLE";
+      $("status").textContent = `GATEWAY STABLE → ${DESTS[destIdx]}`;
+    }
+  } else if (state === "CLOSING") {
+    open01 = Math.max(0, open01 - dt / 0.45);
+    if (open01 <= 0) {
+      state = "IDLE"; portal = null;
+      $("mode-tag").textContent = "GATEWAY // DORMANT";
+      $("status").textContent = "TRACE A CIRCLE TO OPEN A GATEWAY";
+    }
+  }
+
+  /* render: shader interior */
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); }
+  catch { return; }
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (portal && open01 > 0.01) {
+    gl.uniform1f(U.uTime, time);
+    gl.uniform1f(U.uOpen, open01);
+    gl.uniform1f(U.uAspect, aspect);
+    gl.uniform1f(U.uMode, destIdx);
+    gl.uniform2f(U.uCenter, portal.cx / aspect, portal.cy);
+    gl.uniform1f(U.uRadius, portal.r);
+    gl.uniform1i(U.uTex, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  /* overlay: trail + rim + sparks */
+  octx.clearRect(0, 0, w, h);
+  drawTrail(nowS, w, h);
+  if (portal && open01 > 0.02) {
+    emitRing(Math.round(140 * dt * (state === "CLOSING" ? 2.5 : 1)) + 1, w, h);
+    drawRim(time, w, h);
+  }
+  drawSparks(dt, w, h);
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  const now = performance.now();
+  const dt = Math.min((now - prevFrame) / 1000, 0.05);
+  prevFrame = now;
+  tick(now, dt);
+}
+
+/* debug/testing hooks (harmless in production) */
+window._portal = () => ({
+  state, open01: +open01.toFixed(2),
+  portal: portal ? { cx: +portal.cx.toFixed(2), cy: +portal.cy.toFixed(2), r: +portal.r.toFixed(2) } : null,
+  trailLen: trail.length, sparks: sparks.length, dest: DESTS[destIdx],
+});
+window._portalTick = (now, dt) => tick(now, dt);
+
+/* ── controls ── */
+$("b-dest").addEventListener("click", () => {
+  destIdx = (destIdx + 1) % DESTS.length;
+  $("b-dest").textContent = `✦ DESTINATION: ${DESTS[destIdx]}`;
+  if (state === "OPEN") $("status").textContent = `GATEWAY STABLE → ${DESTS[destIdx]}`;
+  log("destination » " + DESTS[destIdx], true);
+});
+$("b-mirror").addEventListener("click", () => {
+  mirror = !mirror;
+  for (const id of ["cam", "gl", "overlay"]) $(id).classList.toggle("mirror", mirror);
+  $("b-mirror").classList.toggle("on", mirror);
+  $("b-mirror").textContent = `⇋ MIRROR VIEW: ${mirror ? "ON" : "OFF"}`;
+});
+$("b-close").addEventListener("click", collapse);
+$("b-snap").addEventListener("click", () => {
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext("2d");
+  if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(v, 0, 0);
+  g.drawImage(glc, 0, 0);
+  g.drawImage($("overlay"), 0, 0);
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = `jarvis_portal_${Date.now()}.png`;
+  a.click();
+  log("gateway frame captured");
+});
+
+setInterval(() => {
+  $("cam-ts").textContent = new Date().toLocaleString("en-GB") + " · GW-01";
+}, 500);
+
+/* ── boot ── */
+await startCam();
+try { await loadModel(); } catch (e) {
+  $("status").textContent = "NEURAL NET FAILED";
+  log("model load failed: " + e.message);
+}
+log("sling ring calibrated", true);
+loop();
+</script>
+</body>
+</html>

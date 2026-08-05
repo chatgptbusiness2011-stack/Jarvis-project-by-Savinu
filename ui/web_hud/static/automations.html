@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — AUTOMATED TASKS</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+/* ═══════════ AUTOMATED TASKS — page chrome ═══════════ */
+.at-toolbar { display:flex; align-items:center; gap:12px; margin-bottom:12px; }
+.at-toolbar .at-count {
+  font-family: var(--font-mono); font-size:11px; letter-spacing:2px; color:var(--text-dim);
+  margin-right:auto;
+}
+
+/* create button + its split menu */
+.at-create { position:relative; }
+.at-create-menu {
+  position:absolute; right:0; top:calc(100% + 8px); z-index:40; width:330px;
+  background:rgba(4,16,24,0.97); border:1px solid var(--panel-line);
+  box-shadow:0 18px 50px rgba(0,0,0,0.7), 0 0 26px rgba(0,229,255,0.12);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);
+  animation:atDrop .18s ease;
+}
+@keyframes atDrop { from{opacity:0; transform:translateY(-8px);} to{opacity:1; transform:none;} }
+.at-create-menu.hidden { display:none; }
+.at-opt {
+  display:flex; gap:13px; padding:14px 16px; cursor:pointer;
+  border-bottom:1px solid rgba(0,229,255,0.10); transition:background .15s ease;
+}
+.at-opt:last-child { border-bottom:none; }
+.at-opt:hover { background:rgba(0,229,255,0.09); }
+.at-opt .oi { font-size:17px; color:var(--cyan); line-height:1.2; }
+.at-opt b { display:block; font-size:12px; letter-spacing:2.5px; color:var(--text); font-weight:600; }
+.at-opt small { display:block; margin-top:3px; font-size:11px; color:var(--text-dim); line-height:1.45; }
+
+/* ═══════════ task rows ═══════════ */
+.at-row {
+  display:flex; align-items:flex-start; gap:16px; padding:15px 18px;
+  background:var(--panel-bg); border:1px solid var(--panel-line);
+  border-left:3px solid var(--cyan); animation:msgIn .3s ease;
+}
+.at-row.paused { border-left-color:var(--text-dim); opacity:.62; }
+.at-row.running { border-left-color:var(--amber); box-shadow:0 0 22px rgba(255,180,84,0.14); }
+.at-row.failed  { border-left-color:var(--red); }
+.at-main { flex:1; min-width:0; }
+.at-name {
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  font-size:13.5px; letter-spacing:1.6px; color:var(--text); font-weight:600;
+}
+.at-desc { margin-top:5px; font-size:12px; color:var(--text-dim); line-height:1.5; }
+.at-meta {
+  display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:9px;
+  font-family:var(--font-mono); font-size:10.5px; letter-spacing:1px; color:var(--text-dim);
+}
+.at-meta b { color:var(--amber); font-weight:400; }
+.at-actions { display:flex; gap:6px; flex-shrink:0; }
+.at-actions .hud-btn { padding:7px 12px; font-size:10px; letter-spacing:1.5px; }
+
+.pill {
+  font-family:var(--font-mono); font-size:9.5px; letter-spacing:1.6px;
+  padding:2px 8px; border:1px solid currentColor; color:var(--text-dim);
+}
+.pill.ok      { color:var(--green); }
+.pill.error   { color:var(--red); }
+.pill.running { color:var(--amber); animation:atPulse 1.1s ease-in-out infinite; }
+.pill.auto    { color:var(--cyan); }
+@keyframes atPulse { 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+.at-output {
+  margin-top:11px; padding:10px 13px; max-height:190px; overflow-y:auto;
+  background:rgba(0,0,0,0.34); border-left:2px solid var(--cyan-dim);
+  font-family:var(--font-mono); font-size:11.5px; line-height:1.6;
+  color:var(--text); white-space:pre-wrap; word-break:break-word;
+  user-select:text; cursor:text;
+}
+.at-output.hidden { display:none; }
+.at-output::-webkit-scrollbar { width:4px; }
+.at-output::-webkit-scrollbar-thumb { background:var(--cyan-dim); }
+
+/* ═══════════ modal ═══════════ */
+.at-overlay {
+  position:fixed; inset:0; z-index:100; display:flex;
+  align-items:center; justify-content:center; padding:28px;
+  background:rgba(1,6,10,0.82); backdrop-filter:blur(4px);
+  animation:atFade .18s ease;
+}
+.at-overlay.hidden { display:none; }
+@keyframes atFade { from{opacity:0;} to{opacity:1;} }
+.at-dialog {
+  width:min(640px,100%); max-height:100%; overflow-y:auto;
+  background:linear-gradient(180deg,rgba(6,24,33,0.99),rgba(4,14,20,0.99));
+  border:1px solid var(--panel-line);
+  box-shadow:0 26px 70px rgba(0,0,0,0.8), 0 0 40px rgba(0,229,255,0.10);
+  clip-path:polygon(16px 0,100% 0,100% calc(100% - 16px),calc(100% - 16px) 100%,0 100%,0 16px);
+  animation:atRise .22s cubic-bezier(.2,.9,.3,1);
+}
+@keyframes atRise { from{opacity:0; transform:translateY(14px) scale(.98);} to{opacity:1; transform:none;} }
+.at-dialog::-webkit-scrollbar { width:5px; }
+.at-dialog::-webkit-scrollbar-thumb { background:var(--cyan-dim); }
+.at-dialog-head {
+  display:flex; align-items:center; gap:12px; padding:17px 24px;
+  border-bottom:1px solid var(--panel-line);
+  background:linear-gradient(180deg,rgba(0,229,255,0.09),transparent);
+}
+.at-dialog-head h2 {
+  flex:1; font-size:13px; font-weight:400; letter-spacing:4.5px; color:var(--cyan);
+  text-shadow:0 0 14px rgba(0,229,255,0.5);
+}
+.at-x {
+  background:none; border:none; color:var(--text-dim); cursor:pointer;
+  font-size:17px; line-height:1; padding:2px 4px; transition:color .15s ease;
+}
+.at-x:hover { color:var(--red); }
+.at-dialog-body { padding:20px 24px 8px; }
+
+.fld { margin-bottom:15px; }
+.fld > label {
+  display:block; margin-bottom:6px;
+  font-family:var(--font-mono); font-size:10px; letter-spacing:2.2px; color:var(--text-dim);
+}
+.fld > label .req { color:var(--red); margin-left:3px; }
+.fld input[type=text], .fld input[type=number], .fld select, .fld textarea {
+  width:100%; background:rgba(2,10,15,0.9); color:var(--text);
+  border:1px solid rgba(0,229,255,0.20); outline:none;
+  font-family:var(--font-head); font-size:13.5px; letter-spacing:.4px;
+  padding:11px 13px; transition:border-color .15s ease, box-shadow .15s ease;
+}
+.fld textarea { font-family:var(--font-mono); font-size:12.5px; line-height:1.65; resize:vertical; }
+.fld input:focus, .fld select:focus, .fld textarea:focus {
+  border-color:var(--cyan); box-shadow:0 0 16px rgba(0,229,255,0.16);
+}
+.fld input::placeholder, .fld textarea::placeholder { color:#3d6675; }
+.fld select { cursor:pointer; }
+.fld select option { background:#06131c; color:var(--text); }
+
+/* prompt block with its chip footer — mirrors the reference dialog */
+.prompt-block {
+  border:1px solid rgba(0,229,255,0.20); background:rgba(2,10,15,0.9);
+  transition:border-color .15s ease, box-shadow .15s ease;
+}
+.prompt-block:focus-within { border-color:var(--cyan); box-shadow:0 0 16px rgba(0,229,255,0.16); }
+.prompt-block textarea { border:none !important; background:transparent !important; box-shadow:none !important; }
+.chips {
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  padding:9px 11px; border-top:1px solid rgba(0,229,255,0.13);
+}
+.chip {
+  display:flex; align-items:center; gap:6px;
+  background:rgba(0,229,255,0.06); border:1px solid rgba(0,229,255,0.20);
+  padding:5px 9px;
+}
+.chip .ci { font-size:11px; color:var(--cyan); }
+.chip select {
+  background:transparent; border:none; outline:none; color:var(--cyan-soft);
+  font-family:var(--font-mono); font-size:10.5px; letter-spacing:1px;
+  cursor:pointer; max-width:190px;
+}
+.chip select option { background:#06131c; color:var(--text); }
+.chips .spacer { margin-left:auto; }
+
+.sched-row { display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap; }
+.sched-row .fld { flex:1; min-width:150px; margin-bottom:0; }
+
+.at-dialog-foot {
+  display:flex; align-items:center; gap:12px; padding:18px 24px 22px;
+}
+.at-dialog-foot .err {
+  flex:1; font-family:var(--font-mono); font-size:11px; color:var(--red); letter-spacing:.5px;
+}
+.hud-btn.primary {
+  background:rgba(0,229,255,0.20); border-color:var(--cyan); color:#eafcff;
+  text-shadow:0 0 9px rgba(0,229,255,0.7);
+}
+.hud-btn.primary:hover { background:rgba(0,229,255,0.34); }
+.hud-btn[disabled] { opacity:.45; pointer-events:none; }
+
+/* automatic mode */
+.auto-hint {
+  padding:12px 14px; margin-bottom:15px;
+  background:rgba(0,229,255,0.05); border-left:2px solid var(--cyan-dim);
+  font-size:12px; line-height:1.6; color:var(--text-dim);
+}
+.auto-hint b { color:var(--cyan-soft); font-weight:600; }
+.auto-examples { display:flex; flex-wrap:wrap; gap:7px; margin-top:10px; }
+.auto-ex {
+  padding:5px 10px; cursor:pointer; font-size:11px; color:var(--cyan-soft);
+  background:rgba(0,229,255,0.06); border:1px solid rgba(0,229,255,0.18);
+  transition:background .15s ease;
+}
+.auto-ex:hover { background:rgba(0,229,255,0.18); }
+.auto-status {
+  display:none; align-items:center; gap:11px; padding:13px 15px; margin-top:4px;
+  border:1px solid var(--panel-line); background:rgba(0,229,255,0.04);
+  font-family:var(--font-mono); font-size:11.5px; letter-spacing:1px; color:var(--cyan-soft);
+}
+.auto-status.on { display:flex; }
+.spinner {
+  width:13px; height:13px; flex-shrink:0; border-radius:50%;
+  border:2px solid rgba(0,229,255,0.25); border-top-color:var(--cyan);
+  animation:atSpin .8s linear infinite;
+}
+@keyframes atSpin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">⧗</span>
+    <h1>AUTOMATED TASKS</h1>
+    <span class="sh-status" id="status">LOADING…</span>
+  </header>
+
+  <div class="at-toolbar">
+    <span class="at-count" id="count"></span>
+    <div class="at-create">
+      <button class="hud-btn primary" id="create-btn">＋ CREATE NEW TASK</button>
+      <div class="at-create-menu hidden" id="create-menu">
+        <div class="at-opt" data-mode="manual">
+          <span class="oi">✎</span>
+          <div><b>MANUAL</b><small>Fill in the schedule yourself — name, prompt, folder,
+            model and frequency.</small></div>
+        </div>
+        <div class="at-opt" data-mode="automatic">
+          <span class="oi">⚡</span>
+          <div><b>AUTOMATIC</b><small>Just say what you want handled. JARVIS classifies it,
+            writes the task and schedules it.</small></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <main class="sub-main" style="flex-direction:column">
+    <div id="rows" class="rows"></div>
+  </main>
+
+  <!-- ══════════ MANUAL DIALOG ══════════ -->
+  <div class="at-overlay hidden" id="manual-overlay">
+    <div class="at-dialog">
+      <div class="at-dialog-head">
+        <span class="sh-ico">⧗</span>
+        <h2 id="manual-title">CREATE SCHEDULED TASK</h2>
+        <button class="at-x" data-close="manual-overlay">✕</button>
+      </div>
+      <div class="at-dialog-body">
+        <div class="fld">
+          <label>NAME<span class="req">*</span></label>
+          <input type="text" id="f-name" placeholder="daily-briefing" spellcheck="false">
+        </div>
+        <div class="fld">
+          <label>DESCRIPTION<span class="req">*</span></label>
+          <input type="text" id="f-desc" placeholder="Summarize my calendar and inbox for the day">
+        </div>
+
+        <div class="fld">
+          <label>INSTRUCTION<span class="req">*</span></label>
+          <div class="prompt-block">
+            <textarea id="f-prompt" rows="5" spellcheck="false"
+              placeholder="Check my Google Calendar for today's meetings and summarize my unread emails. Highlight anything urgent."></textarea>
+            <div class="chips">
+              <span class="chip"><span class="ci">🗀</span>
+                <select id="f-folder" title="Working folder for any files this task creates"></select></span>
+              <span class="chip"><span class="ci">✇</span>
+                <select id="f-connector" title="Where the result is delivered"></select></span>
+              <span class="chip spacer"><span class="ci">◈</span>
+                <select id="f-model" title="Model used for this task"></select></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sched-row">
+          <div class="fld">
+            <label>FREQUENCY</label>
+            <select id="f-freq">
+              <option value="manual">Manual</option>
+              <option value="hourly">Hourly</option>
+              <option value="daily" selected>Daily</option>
+              <option value="weekdays">Weekdays</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="interval">Custom interval</option>
+            </select>
+          </div>
+          <div class="fld" id="w-time">
+            <label>TIME</label>
+            <input type="text" id="f-at" value="09:00" placeholder="HH:MM" spellcheck="false">
+          </div>
+          <div class="fld" id="w-weekday" style="display:none">
+            <label>DAY</label>
+            <select id="f-weekday">
+              <option value="0">Monday</option><option value="1">Tuesday</option>
+              <option value="2">Wednesday</option><option value="3">Thursday</option>
+              <option value="4">Friday</option><option value="5">Saturday</option>
+              <option value="6">Sunday</option>
+            </select>
+          </div>
+          <div class="fld" id="w-dom" style="display:none">
+            <label>DAY OF MONTH</label>
+            <input type="number" id="f-dom" min="1" max="31" value="1">
+          </div>
+          <div class="fld" id="w-interval" style="display:none">
+            <label>EVERY (MINUTES)</label>
+            <input type="number" id="f-interval" min="5" max="10080" value="60">
+          </div>
+        </div>
+      </div>
+      <div class="at-dialog-foot">
+        <span class="err" id="manual-err"></span>
+        <button class="hud-btn" data-close="manual-overlay">CANCEL</button>
+        <button class="hud-btn primary" id="manual-save">SAVE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ AUTOMATIC DIALOG ══════════ -->
+  <div class="at-overlay hidden" id="auto-overlay">
+    <div class="at-dialog" style="width:min(560px,100%)">
+      <div class="at-dialog-head">
+        <span class="sh-ico">⚡</span>
+        <h2>LET JARVIS BUILD IT</h2>
+        <button class="at-x" data-close="auto-overlay">✕</button>
+      </div>
+      <div class="at-dialog-body">
+        <div class="auto-hint">
+          Describe the outcome you want on a repeating basis. <b>JARVIS classifies the
+          request</b> — cadence, working folder, delivery channel and the exact
+          instruction — then schedules it. You can edit anything afterwards.
+          <div class="auto-examples">
+            <span class="auto-ex">Every weekday at 8am, brief me on my inbox and calendar</span>
+            <span class="auto-ex">Every Monday, clean up my Downloads folder</span>
+            <span class="auto-ex">Every 30 minutes, check if my site is up</span>
+          </div>
+        </div>
+        <div class="fld">
+          <label>WHAT SHOULD JARVIS HANDLE?<span class="req">*</span></label>
+          <textarea id="a-request" rows="4" spellcheck="false"
+            placeholder="Every Friday evening, collect this week's rendered videos into a report and email it to me."></textarea>
+        </div>
+        <div class="auto-status" id="auto-status">
+          <span class="spinner"></span><span id="auto-status-text">CLASSIFYING REQUEST…</span>
+        </div>
+      </div>
+      <div class="at-dialog-foot">
+        <span class="err" id="auto-err"></span>
+        <button class="hud-btn" data-close="auto-overlay">CANCEL</button>
+        <button class="hud-btn primary" id="auto-go">CREATE TASK</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+// This page is always served by the JARVIS backend itself, so its own origin
+// is the API base (falls back to the default port only if opened from disk).
+const API = location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:5000";
+const $ = (id) => document.getElementById(id);
+
+let OPTIONS = { folders: [], models: [], connectors: ["HUD"], default_model: "" };
+let TASKS = [];
+let editingId = null;          // set while the manual dialog edits an existing task
+const openOutputs = new Set(); // task ids whose last result is expanded
+
+/* ══════════ helpers ══════════ */
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function whenText(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d)) return "—";
+  const now = new Date();
+  const mins = Math.round((d - now) / 60000);
+  const clock = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const sameDay = d.toDateString() === now.toDateString();
+  const stamp = sameDay ? clock : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${clock}`;
+  if (mins > 0 && mins < 60) return `${stamp} · in ${mins}m`;
+  if (mins < 0 && mins > -60) return `${stamp} · ${-mins}m ago`;
+  return stamp;
+}
+
+async function api(path, options) {
+  const r = await fetch(`${API}${path}`, options);
+  return r.json();
+}
+
+/* ══════════ list ══════════ */
+async function load() {
+  try {
+    const data = await api("/api/automations");
+    TASKS = data.tasks || [];
+    render();
+    $("status").textContent = data.success ? "SCHEDULER ONLINE" : "SCHEDULER OFFLINE";
+  } catch {
+    $("status").textContent = "CORE UNREACHABLE";
+  }
+}
+
+function render() {
+  const rows = $("rows");
+  rows.innerHTML = "";
+  const active = TASKS.filter((t) => !t.paused && t.frequency !== "manual").length;
+  $("count").textContent =
+    `${TASKS.length} TASK${TASKS.length === 1 ? "" : "S"} · ${active} SCHEDULED`;
+
+  if (!TASKS.length) {
+    rows.innerHTML = '<div class="empty-note">NO AUTOMATED TASKS — CREATE ONE TO BEGIN</div>';
+    return;
+  }
+
+  TASKS.forEach((t) => {
+    const div = document.createElement("div");
+    div.className = "at-row" +
+      (t.running ? " running" : "") +
+      (t.paused ? " paused" : "") +
+      (!t.running && t.last_status === "error" ? " failed" : "");
+
+    const statusPill = t.running
+      ? '<span class="pill running">RUNNING</span>'
+      : t.paused ? '<span class="pill">PAUSED</span>'
+      : t.last_status === "ok" ? '<span class="pill ok">HEALTHY</span>'
+      : t.last_status === "error" ? '<span class="pill error">LAST RUN FAILED</span>'
+      : '<span class="pill">NEVER RUN</span>';
+
+    div.innerHTML = `
+      <div class="at-main">
+        <div class="at-name">
+          <span class="n"></span>
+          ${statusPill}
+          ${t.source === "jarvis" ? '<span class="pill auto">JARVIS-BUILT</span>' : ""}
+        </div>
+        <div class="at-desc d"></div>
+        <div class="at-meta">
+          <span>◷ <b>${esc(t.cadence)}</b></span>
+          <span>NEXT: <b>${t.paused ? "PAUSED" : esc(whenText(t.next_run))}</b></span>
+          <span>LAST: <b>${esc(whenText(t.last_run))}</b></span>
+          <span>RUNS: <b>${t.run_count || 0}</b></span>
+          ${t.folder ? `<span>FOLDER: <b>${esc(t.folder)}</b></span>` : ""}
+          <span>VIA: <b>${esc(t.connector)}</b></span>
+          ${t.model ? `<span>MODEL: <b>${esc(t.model)}</b></span>` : ""}
+        </div>
+        <div class="at-output hidden o"></div>
+      </div>
+      <div class="at-actions">
+        <button class="hud-btn" data-act="run">${t.running ? "RUNNING" : "RUN NOW"}</button>
+        <button class="hud-btn" data-act="log">LOG</button>
+        <button class="hud-btn" data-act="toggle">${t.paused ? "RESUME" : "PAUSE"}</button>
+        <button class="hud-btn" data-act="edit">EDIT</button>
+        <button class="hud-btn danger" data-act="del">✕</button>
+      </div>`;
+
+    div.querySelector(".n").textContent = t.name;
+    div.querySelector(".d").textContent = t.description || t.prompt;
+
+    const out = div.querySelector(".o");
+    out.textContent = t.last_result || "No output recorded yet.";
+    if (openOutputs.has(t.id)) out.classList.remove("hidden");
+
+    const btn = (act) => div.querySelector(`[data-act="${act}"]`);
+    if (t.running) btn("run").setAttribute("disabled", "");
+    btn("run").onclick = async () => {
+      btn("run").setAttribute("disabled", "");
+      btn("run").textContent = "RUNNING";
+      await api(`/api/automations/${t.id}/run`, { method: "POST" });
+      openOutputs.add(t.id);
+      setTimeout(load, 600);
+    };
+    btn("log").onclick = () => {
+      out.classList.toggle("hidden");
+      out.classList.contains("hidden") ? openOutputs.delete(t.id) : openOutputs.add(t.id);
+    };
+    btn("toggle").onclick = async () => {
+      await api(`/api/automations/${t.id}/toggle`, { method: "POST" });
+      load();
+    };
+    btn("edit").onclick = () => openManual(t);
+    btn("del").onclick = async () => {
+      await api(`/api/automations/${t.id}`, { method: "DELETE" });
+      openOutputs.delete(t.id);
+      load();
+    };
+    rows.appendChild(div);
+  });
+}
+
+/* ══════════ create menu ══════════ */
+$("create-btn").onclick = (e) => {
+  e.stopPropagation();
+  $("create-menu").classList.toggle("hidden");
+};
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".at-create")) $("create-menu").classList.add("hidden");
+});
+document.querySelectorAll(".at-opt").forEach((opt) => {
+  opt.onclick = () => {
+    $("create-menu").classList.add("hidden");
+    opt.dataset.mode === "manual" ? openManual(null) : openAuto();
+  };
+});
+document.querySelectorAll("[data-close]").forEach((btn) => {
+  btn.onclick = () => $(btn.dataset.close).classList.add("hidden");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape")
+    document.querySelectorAll(".at-overlay").forEach((o) => o.classList.add("hidden"));
+});
+
+/* ══════════ manual dialog ══════════ */
+function fillSelect(sel, values, { blank = "" } = {}) {
+  sel.innerHTML = "";
+  if (blank) sel.appendChild(new Option(blank, ""));
+  values.forEach((v) => sel.appendChild(new Option(v, v)));
+}
+
+async function loadOptions() {
+  try {
+    const data = await api("/api/automations/options");
+    if (data.success) OPTIONS = data;
+  } catch { /* keep defaults */ }
+  fillSelect($("f-folder"), OPTIONS.folders || [], { blank: "No folder" });
+  fillSelect($("f-connector"), OPTIONS.connectors || ["HUD"]);
+  fillSelect($("f-model"), OPTIONS.models || [], { blank: "Default model" });
+}
+
+function syncFreqFields() {
+  const f = $("f-freq").value;
+  $("w-time").style.display     = ["daily", "weekdays", "weekly", "monthly", "hourly"].includes(f) ? "" : "none";
+  $("w-weekday").style.display  = f === "weekly" ? "" : "none";
+  $("w-dom").style.display      = f === "monthly" ? "" : "none";
+  $("w-interval").style.display = f === "interval" ? "" : "none";
+  $("w-time").querySelector("label").textContent = f === "hourly" ? "MINUTE PAST THE HOUR" : "TIME";
+}
+$("f-freq").onchange = syncFreqFields;
+
+function openManual(task) {
+  editingId = task ? task.id : null;
+  $("manual-title").textContent = task ? "EDIT SCHEDULED TASK" : "CREATE SCHEDULED TASK";
+  $("manual-err").textContent = "";
+  $("f-name").value      = task ? task.name : "";
+  $("f-desc").value      = task ? task.description : "";
+  $("f-prompt").value    = task ? task.prompt : "";
+  $("f-freq").value      = task ? task.frequency : "daily";
+  $("f-at").value        = task ? task.at : "09:00";
+  $("f-weekday").value   = task ? String(task.weekday ?? 0) : "0";
+  $("f-dom").value       = task ? (task.day_of_month || 1) : 1;
+  $("f-interval").value  = task ? (task.interval_minutes || 60) : 60;
+  $("f-folder").value    = task ? (task.folder || "") : "";
+  $("f-connector").value = task ? task.connector : "HUD";
+  $("f-model").value     = task ? (task.model || "") : "";
+  syncFreqFields();
+  $("manual-overlay").classList.remove("hidden");
+  $("f-name").focus();
+}
+
+$("manual-save").onclick = async () => {
+  const payload = {
+    name: $("f-name").value.trim(),
+    description: $("f-desc").value.trim(),
+    prompt: $("f-prompt").value.trim(),
+    frequency: $("f-freq").value,
+    at: $("f-at").value.trim() || "09:00",
+    weekday: parseInt($("f-weekday").value, 10) || 0,
+    day_of_month: parseInt($("f-dom").value, 10) || 1,
+    interval_minutes: parseInt($("f-interval").value, 10) || 60,
+    folder: $("f-folder").value,
+    connector: $("f-connector").value,
+    model: $("f-model").value,
+  };
+  if (!payload.name)        return ($("manual-err").textContent = "A NAME IS REQUIRED");
+  if (!payload.description) return ($("manual-err").textContent = "A DESCRIPTION IS REQUIRED");
+  if (!payload.prompt)      return ($("manual-err").textContent = "AN INSTRUCTION IS REQUIRED");
+
+  $("manual-save").setAttribute("disabled", "");
+  const data = await api(
+    editingId ? `/api/automations/${editingId}` : "/api/automations",
+    { method: editingId ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload) });
+  $("manual-save").removeAttribute("disabled");
+
+  if (!data.success) return ($("manual-err").textContent = (data.error || "SAVE FAILED").toUpperCase());
+  $("manual-overlay").classList.add("hidden");
+  load();
+};
+
+/* ══════════ automatic dialog ══════════ */
+function openAuto() {
+  $("a-request").value = "";
+  $("auto-err").textContent = "";
+  $("auto-status").classList.remove("on");
+  $("auto-overlay").classList.remove("hidden");
+  $("a-request").focus();
+}
+document.querySelectorAll(".auto-ex").forEach((ex) => {
+  ex.onclick = () => { $("a-request").value = ex.textContent.trim(); $("a-request").focus(); };
+});
+
+$("auto-go").onclick = async () => {
+  const request = $("a-request").value.trim();
+  if (!request) return ($("auto-err").textContent = "DESCRIBE WHAT YOU WANT AUTOMATED");
+  $("auto-err").textContent = "";
+  $("auto-go").setAttribute("disabled", "");
+  $("auto-status").classList.add("on");
+  $("auto-status-text").textContent = "CLASSIFYING REQUEST…";
+
+  let data;
+  try {
+    data = await api("/api/automations/auto", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ request }),
+    });
+  } catch (e) {
+    data = { success: false, error: String(e) };
+  }
+  $("auto-go").removeAttribute("disabled");
+
+  if (!data.success) {
+    $("auto-status").classList.remove("on");
+    $("auto-err").textContent = (data.error || "CLASSIFICATION FAILED").toUpperCase();
+    return;
+  }
+  const t = data.task;
+  $("auto-status").querySelector(".spinner").style.display = "none";
+  $("auto-status-text").textContent = `SCHEDULED · ${t.name} · ${t.cadence}`;
+  await load();
+  setTimeout(() => {
+    $("auto-overlay").classList.add("hidden");
+    $("auto-status").querySelector(".spinner").style.display = "";
+    // Show it in edit mode so the user can immediately adjust JARVIS's choices.
+    openManual(TASKS.find((x) => x.id === t.id) || t);
+  }, 1400);
+};
+
+/* ══════════ boot ══════════ */
+loadOptions().then(load);
+setInterval(load, 5000);
+</script>
+</body>
+</html>

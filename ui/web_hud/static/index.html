@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S.</title>
+<link rel="stylesheet" href="hud.css">
+</head>
+<body>
+  <!-- ══════════════ OPERATOR GREETING (plays before boot) ══════════════ -->
+  <div id="greet-screen">
+    <div class="greet-ring gr1"></div>
+    <div class="greet-ring gr2"></div>
+    <div id="greet-beam"></div>
+    <div id="greet-tag">IDENTITY CONFIRMED · WELCOME BACK</div>
+    <div id="greet-name"></div>
+    <div id="greet-line"></div>
+    <div id="greet-sub">ALL SYSTEMS AT YOUR COMMAND</div>
+    <div id="greet-hint"></div>
+  </div>
+
+  <!-- ══════════════ BOOT SEQUENCE ══════════════ -->
+  <div id="boot-screen">
+    <div class="boot-pulse bp1"></div>
+    <div class="boot-pulse bp2"></div>
+    <div id="boot-log"></div>
+    <div id="boot-title"></div>
+    <div id="boot-sub">JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+    <div id="boot-progress"><span></span></div>
+    <div id="boot-sweep"></div>
+  </div>
+
+  <!-- ══════════════ BACKGROUND LAYERS ══════════════ -->
+  <div class="bg-grid"></div>
+  <div class="bg-vignette"></div>
+  <div class="scanlines"></div>
+  <svg id="blueprint-left" class="blueprint" viewBox="0 0 400 400"></svg>
+  <svg id="blueprint-right" class="blueprint" viewBox="0 0 400 400"></svg>
+
+  <!-- ══════════════ MAIN HUD ══════════════ -->
+  <main id="hud" class="hidden">
+
+    <!-- ── Top bar ── -->
+    <header id="topbar">
+      <div class="tb-left">
+        <span class="stark">STARK INDUSTRIES</span>
+        <span class="tb-divider"></span>
+        <span class="tb-dim">HUD v2.0</span>
+      </div>
+      <div class="tb-center">
+        <span class="tb-bracket">⟨</span>
+        <h1>J.A.R.V.I.S.</h1>
+        <span class="tb-bracket">⟩</span>
+      </div>
+      <div class="tb-right">
+        <span id="link-dot" class="dot dot-off"></span>
+        <span id="link-status">LINK: OFFLINE</span>
+        <span class="tb-divider"></span>
+        <span id="sys-status">INITIALIZING</span>
+        <span class="tb-divider"></span>
+        <button id="more-btn" class="tb-btn" title="Modules">◈ MORE</button>
+        <span class="tb-divider"></span>
+        <button id="win-min" class="tb-btn win-btn" title="Minimize">─</button>
+        <button id="win-close" class="tb-btn win-btn win-close" title="Close">✕</button>
+      </div>
+    </header>
+
+    <!-- ── MORE menu ── -->
+    <nav id="more-menu" class="hidden-menu">
+      <div class="mm-item" data-page="code"><span class="mm-ico">⌬</span><div><b>JARVIS CODE</b><small>Autonomous coding agent</small></div></div>
+      <div class="mm-item" data-page="business"><span class="mm-ico">♔</span><div><b>BUSINESS BUILDER</b><small>Found a 24/7 AI-run company</small></div></div>
+      <div class="mm-item" data-page="music"><span class="mm-ico">♪</span><div><b>MUSIC LAB</b><small>Compose tracks with local models</small></div></div>
+      <div class="mm-item" data-page="camera"><span class="mm-ico">◉</span><div><b>CAMERA HUD</b><small>Live optical feed</small></div></div>
+      <div class="mm-item" data-page="xray"><span class="mm-ico">◫</span><div><b>X-RAY HUD</b><small>Bendable hand-held x-ray pane</small></div></div>
+      <div class="mm-item" data-page="portal"><span class="mm-ico">◍</span><div><b>PORTAL</b><small>Trace a circle — open a gateway</small></div></div>
+      <div class="mm-item" data-page="idscan"><span class="mm-ico">⊙</span><div><b>IDENTITY SCAN</b><small>Biometric face-mesh scanner</small></div></div>
+      <div class="mm-item" data-page="connectors"><span class="mm-ico">⇌</span><div><b>CONNECTORS</b><small>WhatsApp · Discord · Telegram</small></div></div>
+      <div class="mm-item" data-page="reminders"><span class="mm-ico">⏲</span><div><b>REMINDERS</b><small>Scheduled alerts</small></div></div>
+      <div class="mm-item" data-page="automations"><span class="mm-ico">⧗</span><div><b>AUTOMATED TASKS</b><small>Tasks JARVIS runs on a schedule</small></div></div>
+      <div class="mm-item" data-page="viewer3d"><span class="mm-ico">◮</span><div><b>3D FORGE</b><small>Object prototype viewer</small></div></div>
+      <div class="mm-item" data-page="maps"><span class="mm-ico">◈</span><div><b>MAPS</b><small>Tactical geospatial view</small></div></div>
+      <div class="mm-item" data-page="dashboard"><span class="mm-ico">▦</span><div><b>WEB DASHBOARD</b><small>Full React console</small></div></div>
+    </nav>
+
+    <!-- ── Left: COMMS ── -->
+    <section id="comms" class="panel">
+      <div class="panel-head">
+        <span class="ph-icon">◈</span> COMMS LINK
+        <span class="ph-line"></span>
+        <span id="comms-count" class="ph-tag">0 MSG</span>
+      </div>
+      <div id="chat-log"></div>
+      <div id="waveform">
+        <div class="wf-bars"></div>
+        <span id="wf-label">AUDIO IDLE</span>
+      </div>
+    </section>
+
+    <!-- ── Center: RING CORE ── -->
+    <section id="core-stage">
+      <svg id="rings" viewBox="0 0 1000 1000">
+        <defs>
+          <radialGradient id="coreGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%"  stop-color="#eaffff"/>
+            <stop offset="35%" stop-color="#9df2ff"/>
+            <stop offset="70%" stop-color="#19b8d4"/>
+            <stop offset="100%" stop-color="#04222e"/>
+          </radialGradient>
+          <radialGradient id="haloGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%"  stop-color="rgba(120,235,255,0.5)"/>
+            <stop offset="55%" stop-color="rgba(0,229,255,0.18)"/>
+            <stop offset="100%" stop-color="rgba(0,229,255,0)"/>
+          </radialGradient>
+          <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%"   stop-color="#00e5ff"/>
+            <stop offset="100%" stop-color="#005f73"/>
+          </linearGradient>
+          <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="7" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <filter id="glowSoft" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- static faint outer circles -->
+        <circle cx="500" cy="500" r="492" class="ring-faint"/>
+        <circle cx="500" cy="500" r="478" class="ring-faint"/>
+
+        <!-- JS-populated rotating groups -->
+        <g id="g-ticks-outer" class="spin-slow"></g>
+        <g id="g-segments"    class="spin-rev"></g>
+        <g id="g-dash-mid"    class="spin-med"></g>
+        <g id="g-blades"      class="spin-rev-slow"></g>
+        <g id="g-arc-bright"  class="spin-fast"></g>
+        <g id="g-ticks-inner" class="spin-rev-med"></g>
+        <g id="g-orbits"></g>
+
+        <!-- crosshair -->
+        <line x1="500" y1="30"  x2="500" y2="130" class="ring-faint"/>
+        <line x1="500" y1="870" x2="500" y2="970" class="ring-faint"/>
+        <line x1="30"  y1="500" x2="130" y2="500" class="ring-faint"/>
+        <line x1="870" y1="500" x2="970" y2="500" class="ring-faint"/>
+
+        <!-- arc reactor -->
+        <g id="reactor">
+          <circle id="core-halo" cx="500" cy="500" r="165" fill="url(#haloGrad)"/>
+          <g id="g-coils" class="spin-slow"></g>
+          <circle cx="500" cy="500" r="86" fill="none" stroke="#0e4a5c" stroke-width="10"/>
+          <circle id="core-pulse" cx="500" cy="500" r="64" fill="url(#coreGrad)"/>
+          <circle cx="500" cy="500" r="30" fill="#f2ffff" opacity="0.95"/>
+        </g>
+      </svg>
+      <div id="core-readout">
+        <span id="core-mode">STANDBY</span>
+        <span id="core-time-mini"></span>
+      </div>
+    </section>
+
+    <!-- ── Right: SYSTEMS ── -->
+    <aside id="systems">
+      <div class="panel">
+        <div class="panel-head"><span class="ph-icon">◈</span> CHRONOMETER <span class="ph-line"></span></div>
+        <div id="clock">
+          <div id="clock-time">--:--:--</div>
+          <div id="clock-date">LOADING</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head"><span class="ph-icon">◈</span> SYSTEM DIAGNOSTICS <span class="ph-line"></span></div>
+        <div id="gauges">
+          <div class="gauge" data-id="cpu"><svg viewBox="0 0 120 120"></svg><div class="g-val">--</div><div class="g-name">CPU</div></div>
+          <div class="gauge" data-id="mem"><svg viewBox="0 0 120 120"></svg><div class="g-val">--</div><div class="g-name">MEMORY</div></div>
+          <div class="gauge" data-id="disk"><svg viewBox="0 0 120 120"></svg><div class="g-val">--</div><div class="g-name">DISK</div></div>
+        </div>
+        <div id="stat-rows">
+          <div class="stat-row"><span>NET ▲</span><i></i><b id="st-up">-- KB/s</b></div>
+          <div class="stat-row"><span>NET ▼</span><i></i><b id="st-down">-- KB/s</b></div>
+          <div class="stat-row"><span>RAM</span><i></i><b id="st-ram">-- / -- GB</b></div>
+          <div class="stat-row"><span>UPTIME</span><i></i><b id="st-uptime">--</b></div>
+          <div class="stat-row"><span>POWER</span><i></i><b id="st-power">--</b></div>
+        </div>
+      </div>
+
+      <div class="panel" id="proc-panel">
+        <div class="panel-head"><span class="ph-icon">◈</span> PROCESS LOG <span class="ph-line"></span></div>
+        <div id="proc-log"></div>
+      </div>
+    </aside>
+
+    <!-- ── Bottom: COMMAND ── -->
+    <footer id="cmdbar">
+      <span class="cmd-prefix">»</span>
+      <input id="cmd-input" type="text" autocomplete="off" spellcheck="false"
+             placeholder="ENTER COMMAND, SIR..." />
+      <select id="model-select" title="AI model"></select>
+      <button id="mic-btn" title="Toggle microphone">🎙 MIC</button>
+      <button id="cmd-send" title="Transmit">TRANSMIT</button>
+    </footer>
+  </main>
+
+  <!-- ── Video generation progress bar (top of GUI) ── -->
+  <div id="video-progress" class="hidden">
+    <div class="vp-track"><span id="vp-fill"></span></div>
+    <div class="vp-info">
+      <span id="vp-engine" class="vp-engine">HYPERFRAMES</span>
+      <span id="vp-label">Initializing video pipeline...</span>
+      <span id="vp-pct">0%</span>
+    </div>
+  </div>
+
+  <!-- ── Video engine chooser popup ── -->
+  <div id="choice-overlay" class="hidden">
+    <div id="choice-box">
+      <div class="cb-head"><span class="cb-ico">🎬</span> VIDEO ENGINE SELECTION</div>
+      <div id="choice-text"></div>
+      <div id="choice-options"></div>
+      <div class="cb-timer"><span id="choice-bar"></span></div>
+    </div>
+  </div>
+
+  <!-- ── Permission confirm dialog (computer-use) ── -->
+  <div id="confirm-overlay" class="hidden">
+    <div id="confirm-box">
+      <div class="cb-head"><span class="cb-ico">⚠</span> AUTHORIZATION REQUIRED</div>
+      <div id="confirm-text"></div>
+      <div class="cb-actions">
+        <button id="confirm-deny" class="cb-btn deny">DENY</button>
+        <button id="confirm-allow" class="cb-btn allow">AUTHORIZE</button>
+      </div>
+      <div class="cb-timer"><span id="confirm-bar"></span></div>
+    </div>
+  </div>
+
+  <script src="hud.js"></script>
+</body>
+</html>

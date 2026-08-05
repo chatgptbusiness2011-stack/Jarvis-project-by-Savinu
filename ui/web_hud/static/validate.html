@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>FORGE_PENDING</title>
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+/* Headless runtime validator for 3D Forge output.
+   Executes generated/<scene>.js with real three.js (no WebGL needed) and
+   reports FORGE_OK:<meshcount> or FORGE_ERR:<message> in title + body. */
+import * as THREE from "three";
+
+function report(msg) {
+  document.title = msg;
+  document.body.textContent = msg;
+}
+
+try {
+  const id = new URLSearchParams(location.search).get("scene");
+  if (!id) throw new Error("no scene param");
+  const r = await fetch(`generated/${encodeURIComponent(id)}.js`, { cache: "no-store" });
+  if (!r.ok) throw new Error("scene file not found");
+  const code = await r.text();
+  const factory = new Function("THREE", "scene", `"use strict";\n${code}\nreturn buildObject(THREE, scene);`);
+  const scene = new THREE.Scene();
+  const root = factory(THREE, scene);
+  if (!root || !root.isObject3D) throw new Error("buildObject did not return an Object3D");
+  let meshes = 0;
+  root.traverse((o) => { if (o.isMesh) meshes++; });
+  if (meshes === 0) throw new Error("model contains no meshes");
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  if (!isFinite(size.x + size.y + size.z) || size.length() === 0) {
+    throw new Error("model has degenerate bounds");
+  }
+  report(`FORGE_OK:${meshes}`);
+} catch (e) {
+  report("FORGE_ERR:" + (e && e.message ? e.message : String(e)).slice(0, 300));
+}
+</script>
+</body>
+</html>

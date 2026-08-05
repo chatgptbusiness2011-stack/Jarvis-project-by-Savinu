@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — IGNITION</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=Rajdhani:wght@300;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ═════════════════════════════════════════════════════════════
+     J.A.R.V.I.S — launch cinematic (plays once before the login
+     picker). 10s rAF timeline ported from a React/Stage prototype,
+     restyled to the Stark HUD design language (hud.css palette).
+     Any key / click skips. Ends via pywebview api.intro_done(),
+     falls back to login.html in a plain browser.
+     ═════════════════════════════════════════════════════════════ */
+  :root {
+    --cyan: #00e5ff; --cyan-soft: #7de8f7; --ice: #eaffff; --mid: #19b8d4;
+    --text-dim: #4d7a87;
+    --panel-bg: rgba(5, 20, 28, 0.68); --panel-line: rgba(0,229,255,0.30);
+    --font-display: "Orbitron", "Bahnschrift", sans-serif;
+    --font-head: "Rajdhani", "Bahnschrift", sans-serif;
+    --font-mono: "Consolas", "Cascadia Mono", monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body { background: #010507; cursor: none; }
+
+  /* fixed 1920x1080 stage, scaled to fit the window */
+  #stage {
+    position: absolute; left: 50%; top: 50%;
+    width: 1920px; height: 1080px;
+    transform: translate(-50%, -50%);
+    transform-origin: center;
+    background: radial-gradient(ellipse 80% 70% at 50% 46%,
+                rgba(0,60,90,0.28) 0%, #010507 70%);
+    overflow: hidden;
+  }
+  #cam { position: absolute; inset: 0; transform-origin: 50% 46%; will-change: transform; }
+  .abs { position: absolute; pointer-events: none; }
+
+  /* ── background grid (matches .bg-grid in hud.css) ── */
+  #grid {
+    position: absolute; inset: 0; opacity: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.06) 1px, transparent 1px);
+    background-size: 80px 80px;
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 46%, black 30%, transparent 78%);
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 46%, black 30%, transparent 78%);
+  }
+
+  /* ── terminal boot ── */
+  #term {
+    position: absolute; left: 120px; top: 110px;
+    font-family: var(--font-mono); font-size: 24px; line-height: 42px;
+    color: var(--cyan); letter-spacing: 0.04em;
+    text-shadow: 0 0 12px rgba(0,229,255,0.4);
+    white-space: pre;
+  }
+  #term .ok { color: var(--cyan-soft); }
+  #term .hdr { color: var(--text-dim); }
+  #term .cur { color: var(--ice); }
+
+  /* ── ignition ── */
+  .wave {
+    position: absolute; left: 960px; top: 500px;
+    transform: translate(-50%,-50%); border-radius: 50%;
+    border: 2px solid var(--cyan); opacity: 0;
+  }
+  #flare {
+    position: absolute; left: 960px; top: 500px; width: 300px; height: 300px;
+    transform: translate(-50%,-50%); border-radius: 50%; opacity: 0;
+    background: radial-gradient(circle, #f2ffff 0%, rgba(0,229,255,0.67) 18%,
+                rgba(25,184,212,0.20) 45%, transparent 70%);
+    filter: blur(2px);
+  }
+
+  /* ── core orb (arc-reactor heart — coreGrad colors from index.html) ── */
+  #orb {
+    position: absolute; left: 960px; top: 500px;
+    transform: translate(-50%,-50%); border-radius: 50%; opacity: 0;
+    background: radial-gradient(circle, #f2ffff 0%, #9df2ff 22%,
+                rgba(0,229,255,0.8) 45%, rgba(25,184,212,0.27) 70%, transparent 100%);
+    box-shadow: 0 0 60px rgba(0,229,255,0.55), 0 0 140px rgba(25,184,212,0.35);
+  }
+
+  /* ── radar sweep ── */
+  #radar {
+    position: absolute; left: 960px; top: 500px; width: 640px; height: 640px;
+    border-radius: 50%; opacity: 0;
+    background: conic-gradient(from 0deg, rgba(0,229,255,0.27) 0deg,
+                transparent 70deg, transparent 360deg);
+    -webkit-mask-image: radial-gradient(circle, transparent 24%, black 30%, black 68%, transparent 72%);
+    mask-image: radial-gradient(circle, transparent 24%, black 30%, black 68%, transparent 72%);
+  }
+
+  /* ── HUD rings svg ── */
+  #rings {
+    position: absolute; left: 960px; top: 500px; overflow: visible; opacity: 0;
+  }
+
+  /* ── corner telemetry (panel style from hud.css) ── */
+  .tpanel {
+    position: absolute; width: 300px; opacity: 0;
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    box-shadow: inset 0 0 40px rgba(0,229,255,0.04);
+    padding: 14px 18px;
+    font-family: var(--font-mono); font-size: 16px; line-height: 1.7;
+    color: var(--cyan); letter-spacing: 0.06em;
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px),
+                       calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  .tpanel::before {
+    content: ""; position: absolute; top: 0; left: 0;
+    width: 42px; height: 3px; background: var(--cyan);
+    box-shadow: 0 0 10px var(--cyan);
+  }
+  .tpanel .tp-title {
+    font-family: var(--font-head); font-weight: 600; font-size: 12px;
+    letter-spacing: 3px; color: var(--cyan-soft); margin-bottom: 8px;
+  }
+  .tpanel .row { display: flex; justify-content: space-between; gap: 12px; }
+  .tpanel .row span { color: var(--text-dim); }
+  .tpanel .row b { font-weight: 400; color: var(--ice); }
+  .tpanel .bars { display: flex; gap: 4px; height: 34px; align-items: flex-end; margin-top: 4px; }
+  .tpanel .bars i { flex: 1; background: var(--cyan); opacity: 0.85;
+                    box-shadow: 0 0 6px rgba(0,229,255,0.5); }
+  .tpanel .bars i:nth-child(3n+1) { background: #bdf6ff; }
+
+  /* ── flash ── */
+  #flash {
+    position: absolute; inset: 0; opacity: 0;
+    background: radial-gradient(circle at 50% 46%, #eaffff 0%,
+                rgba(157,242,255,0.87) 30%, rgba(0,229,255,0.33) 60%, transparent 85%);
+  }
+
+  /* ── wordmark ── */
+  #wordmark {
+    position: absolute; left: 0; right: 0; top: 385px;
+    display: flex; flex-direction: column; align-items: center; opacity: 0;
+  }
+  #wm-letters {
+    display: flex;
+    font-family: var(--font-display); font-weight: 800; font-size: 118px;
+    letter-spacing: 0.08em; color: var(--ice);
+  }
+  #wm-letters span {
+    display: inline-block; will-change: transform, opacity, filter;
+    text-shadow: 0 0 30px rgba(0,229,255,0.65), 0 0 90px rgba(0,229,255,0.35);
+  }
+  #wm-letters span.dot { color: var(--cyan); }
+  #wm-line {
+    height: 2px; width: 0; margin-top: 20px;
+    background: linear-gradient(90deg, transparent, var(--cyan), transparent);
+    box-shadow: 0 0 16px var(--cyan);
+  }
+  #wm-tag {
+    margin-top: 24px; font-family: var(--font-head); font-weight: 300;
+    font-size: 24px; letter-spacing: 14px; text-indent: 14px;
+    color: var(--cyan-soft); opacity: 0;
+    text-shadow: 0 0 14px rgba(0,229,255,0.45);
+  }
+
+  /* ── grade: scan strip, vignette, scanlines ── */
+  #scanstrip {
+    position: absolute; left: 0; right: 0; height: 120px; opacity: 0;
+    background: linear-gradient(180deg, transparent, rgba(0,229,255,0.20), transparent);
+  }
+  #vignette {
+    position: absolute; inset: 0; opacity: 0.5;
+    background: radial-gradient(ellipse 90% 80% at 50% 46%,
+                transparent 55%, rgba(0,3,6,0.9) 100%);
+  }
+  #scanlines {
+    position: absolute; inset: 0; opacity: 0.5; mix-blend-mode: multiply;
+    background: repeating-linear-gradient(0deg,
+                rgba(0,0,0,0.14) 0px, rgba(0,0,0,0.14) 1px,
+                transparent 1px, transparent 4px);
+  }
+
+  /* ── skip hint + exit fade ── */
+  #skip {
+    position: fixed; left: 50%; bottom: 4vh; transform: translateX(-50%);
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 4px;
+    color: var(--text-dim); opacity: 0; transition: opacity 0.8s ease;
+    z-index: 5;
+  }
+  #fade {
+    position: fixed; inset: 0; background: #010507; opacity: 0;
+    pointer-events: none; transition: opacity 0.7s ease; z-index: 10;
+  }
+  #fade.out { opacity: 1; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="cam">
+      <div id="grid"></div>
+      <div id="radar"></div>
+      <svg id="rings" width="1100" height="1100" viewBox="-550 -550 1100 1100"></svg>
+      <div class="wave" id="wave1"></div>
+      <div class="wave" id="wave2"></div>
+      <div id="flare"></div>
+      <div id="orb"></div>
+      <div id="tele"></div>
+      <div id="term"></div>
+      <div id="wordmark">
+        <div id="wm-letters"></div>
+        <div id="wm-line"></div>
+        <div id="wm-tag">ALL SYSTEMS ONLINE</div>
+      </div>
+    </div>
+    <div id="flash"></div>
+    <div id="scanstrip"></div>
+    <div id="vignette"></div>
+    <div id="scanlines"></div>
+  </div>
+  <div id="skip">PRESS ANY KEY TO SKIP</div>
+  <div id="fade"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SVG_NS = "http://www.w3.org/2000/svg";
+const CY = "#00e5ff", SOFT = "#7de8f7", ICE = "#eaffff", MID = "#19b8d4", BDF = "#bdf6ff";
+const CX = 960, CYY = 500, DUR = 10;
+
+/* ── easing / timeline helpers ── */
+const E = {
+  linear:     (t) => t,
+  outCubic:   (t) => (--t) * t * t + 1,
+  inCubic:    (t) => t * t * t,
+  inOutCubic: (t) => (t < 0.5 ? 4 * t * t * t : (t - 1) * (2 * t - 2) * (2 * t - 2) + 1),
+  inOutQuart: (t) => (t < 0.5 ? 8 * t * t * t * t : 1 - 8 * (--t) * t * t * t),
+  outExpo:    (t) => (t === 1 ? 1 : 1 - Math.pow(2, -10 * t)),
+};
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ez = (t, a, b, e) => (t <= a ? 0 : t >= b ? 1 : (e || E.inOutCubic)((t - a) / (b - a)));
+function piecewise(inp, out) {
+  return (t) => {
+    if (t <= inp[0]) return out[0];
+    if (t >= inp[inp.length - 1]) return out[out.length - 1];
+    for (let i = 0; i < inp.length - 1; i++) {
+      if (t >= inp[i] && t <= inp[i + 1]) {
+        const p = E.inOutCubic((t - inp[i]) / (inp[i + 1] - inp[i]));
+        return out[i] + (out[i + 1] - out[i]) * p;
+      }
+    }
+    return out[out.length - 1];
+  };
+}
+
+/* ── stage auto-scale ── */
+const stage = $("stage");
+function fit() {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener("resize", fit); fit();
+
+/* ── terminal boot (Stark OS flavor, matches hud.js BOOT_LINES) ── */
+const TERM_LINES = [
+  { s: 0.30, cls: "hdr", txt: "STARK INDUSTRIES UNIFIED OS  //  BUILD 42.0.7" },
+  { s: 0.75, txt: "> initializing arc reactor interface .......... [OK]" },
+  { s: 1.15, txt: "> loading neural heuristics ................... [OK]" },
+  { s: 1.50, txt: "> mounting sensor arrays ...................... [OK]" },
+  { s: 1.80, txt: "> calibrating holographic emitters ............ [OK]" },
+  { s: 2.05, txt: "> establishing secure uplink .................. [OK]" },
+  { s: 2.30, txt: "> igniting core_" },
+];
+const termEl = $("term");
+const termRows = TERM_LINES.map((l) => {
+  const d = document.createElement("div");
+  if (l.cls) d.className = l.cls;
+  termEl.appendChild(d);
+  return { ...l, el: d, shown: -1 };
+});
+function renderTerm(t) {
+  const fade = 1 - ez(t, 2.9, 3.5);
+  termEl.style.opacity = fade;
+  if (fade <= 0) { termEl.style.display = "none"; return; }
+  const curOn = Math.floor(t * 3) % 2 === 0;
+  for (const r of termRows) {
+    const n = Math.max(0, Math.floor((t - r.s) * 55));
+    const shown = Math.min(n, r.txt.length);
+    const done = shown >= r.txt.length;
+    const key = shown * 2 + (done ? 0 : curOn ? 1 : 0);
+    if (key === r.shown) continue;
+    r.shown = key;
+    let html = r.txt.slice(0, shown)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+      .replace("[OK]", '<span class="ok">[OK]</span>');
+    if (shown > 0 && !done && curOn) html += '<span class="cur">▌</span>';
+    r.el.innerHTML = shown > 0 ? html : "";
+  }
+}
+
+/* ── HUD rings (built once, driven per frame) ── */
+const rings = $("rings");
+function svgEl(tag, attrs, parent) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  (parent || rings).appendChild(n);
+  return n;
+}
+function tickGroup(r, n, len, w, color, parent) {
+  const g = svgEl("g", { opacity: 0 }, parent);
+  for (let i = 0; i < n; i++) {
+    svgEl("line", {
+      x1: 0, y1: -r, x2: 0, y2: -r + len,
+      stroke: color, "stroke-width": w, transform: `rotate(${(i / n) * 360})`,
+    }, g);
+  }
+  return g;
+}
+const TAU = 2 * Math.PI;
+const g1 = svgEl("g", {}), g2 = svgEl("g", {}), g3 = svgEl("g", {});
+const arc1 = svgEl("circle", { r: 150, fill: "none", stroke: CY,  "stroke-width": 3,
+  "stroke-linecap": "round", opacity: 0.95, "stroke-dasharray": TAU * 150, "stroke-dashoffset": TAU * 150 }, g1);
+const seg1 = svgEl("circle", { r: 165, fill: "none", stroke: MID, "stroke-width": 10,
+  "stroke-dasharray": "4 26", opacity: 0 }, g1);
+const arc2 = svgEl("circle", { r: 240, fill: "none", stroke: ICE, "stroke-width": 1.6,
+  "stroke-linecap": "round", opacity: 0.85, "stroke-dasharray": TAU * 240, "stroke-dashoffset": TAU * 240 }, g2);
+const seg2 = svgEl("circle", { r: 228, fill: "none", stroke: CY, "stroke-width": 26,
+  "stroke-dasharray": "90 210", opacity: 0 }, g2);
+const ticks2 = tickGroup(252, 72, 10, 1.5, CY, g2);
+const arc3 = svgEl("circle", { r: 330, fill: "none", stroke: MID, "stroke-width": 2,
+  opacity: 0.8, "stroke-dasharray": TAU * 330, "stroke-dashoffset": TAU * 330 }, g3);
+const seg3 = svgEl("circle", { r: 344, fill: "none", stroke: CY, "stroke-width": 1.2,
+  "stroke-dasharray": "160 60", opacity: 0 }, g3);
+const ticks3 = tickGroup(318, 36, 16, 2, BDF, g3);
+const cross = svgEl("g", { opacity: 0 });
+for (const a of [0, 90, 180, 270]) {
+  svgEl("line", { x1: 0, y1: -372, x2: 0, y2: -396, stroke: ICE, "stroke-width": 3,
+                  transform: `rotate(${a})` }, cross);
+}
+function renderRings(t) {
+  if (t < 2.3) return;
+  const p1 = ez(t, 2.3, 3.6, E.inOutQuart);
+  const p2 = ez(t, 2.6, 4.0, E.inOutQuart);
+  const p3 = ez(t, 2.9, 4.4, E.inOutQuart);
+  const tickOp = ez(t, 3.4, 4.2);
+  const conv = ez(t, 6.3, 6.85, E.inCubic);      // converge before flash
+  const dim = 1 - ez(t, 6.85, 7.4) * 0.62;
+  const scale = 1 - conv * 0.22;
+  rings.style.opacity = dim;
+  rings.style.transform = `translate(-50%,-50%) scale(${scale})`;
+  g1.setAttribute("transform", `rotate(${t * 14 + conv * 260})`);
+  g2.setAttribute("transform", `rotate(${-t * 9 - conv * 200})`);
+  g3.setAttribute("transform", `rotate(${t * 5 + conv * 140})`);
+  arc1.setAttribute("stroke-dashoffset", TAU * 150 * (1 - p1));
+  arc2.setAttribute("stroke-dashoffset", TAU * 240 * (1 - p2));
+  arc3.setAttribute("stroke-dashoffset", TAU * 330 * (1 - p3));
+  seg1.setAttribute("opacity", p1 * 0.8);
+  seg2.setAttribute("opacity", p2 * 0.16);
+  seg3.setAttribute("opacity", p3 * 0.5);
+  ticks2.setAttribute("opacity", tickOp * 0.7);
+  ticks3.setAttribute("opacity", tickOp * 0.45);
+  cross.setAttribute("opacity", tickOp * 0.8);
+}
+
+/* ── corner telemetry ── */
+const tele = $("tele");
+function panel(x, y, align, title, t0, bodyHTML) {
+  const d = document.createElement("div");
+  d.className = "tpanel";
+  d.style.left = x + "px"; d.style.top = y + "px";
+  d.style.textAlign = align;
+  d.innerHTML = `<div class="tp-title">${title}</div>${bodyHTML}`;
+  tele.appendChild(d);
+  return { el: d, t0, align };
+}
+const row = (l, id) => `<div class="row"><span>${l}</span><b id="${id}">--</b></div>`;
+const panels = [
+  panel(110, 130, "left", "CORE TELEMETRY", 3.0,
+    row("PWR", "tv-pwr") + row("TEMP", "tv-temp") + row("NET", "tv-net")),
+  panel(1510, 130, "right", "AUDIO MATRIX", 3.2,
+    `<div class="bars" id="tv-bars">${"<i></i>".repeat(14)}</div>`),
+  panel(110, 810, "left", "SUBSYSTEMS", 3.4,
+    row("VISION", "tv-v") + row("SPEECH", "tv-s") + row("MEMORY", "tv-m")),
+  panel(1510, 810, "right", "THREAT SCAN", 3.6,
+    row("PERIMETER", "tv-p") + row("ANOMALIES", "tv-a") + row("MODE", "tv-g")),
+];
+$("tv-v").textContent = "ONLINE"; $("tv-s").textContent = "ONLINE";
+$("tv-m").textContent = "SYNCED"; $("tv-p").textContent = "CLEAR";
+$("tv-a").textContent = "0";      $("tv-g").textContent = "GUARDIAN";
+const barEls = [...$("tv-bars").children];
+function renderTele(t) {
+  const dim = 1 - ez(t, 6.85, 7.4) * 0.55;
+  for (const p of panels) {
+    const on = ez(t, p.t0, p.t0 + 0.5, E.outCubic);
+    p.el.style.opacity = on * dim;
+    p.el.style.transform = `translateX(${(p.align === "right" ? 40 : -40) * (1 - on)}px)`;
+  }
+  $("tv-pwr").textContent  = (92 + Math.sin(t * 2.1) * 4).toFixed(1) + " %";
+  $("tv-temp").textContent = (36.2 + Math.sin(t * 1.4) * 0.8).toFixed(1) + " °C";
+  $("tv-net").textContent  = (840 + Math.sin(t * 3.3) * 120 | 0) + " MB/S";
+  barEls.forEach((b, i) => {
+    b.style.height = (34 * (0.35 + 0.6 * Math.abs(Math.sin(t * (1.3 + i * 0.37) + 2 + i)))) + "px";
+  });
+}
+
+/* ── wordmark ── */
+const LETTERS = ["J", ".", "A", ".", "R", ".", "V", ".", "I", ".", "S", "."];
+const wmBox = $("wordmark"), wmLine = $("wm-line"), wmTag = $("wm-tag");
+const wmSpans = LETTERS.map((ch) => {
+  const s = document.createElement("span");
+  s.textContent = ch;
+  if (ch === ".") s.className = "dot";
+  s.style.opacity = 0;
+  $("wm-letters").appendChild(s);
+  return s;
+});
+function renderWordmark(t) {
+  if (t < 6.8) return;
+  wmBox.style.opacity = 1;
+  wmBox.style.transform = `scale(${1 + Math.sin(t * 1.8) * 0.012})`;
+  wmSpans.forEach((s, i) => {
+    const st = 6.85 + i * 0.055;
+    const p = ez(t, st, st + 0.4, E.outCubic);
+    s.style.opacity = p;
+    s.style.transform = `translateY(${(1 - p) * 34}px)`;
+    s.style.filter = p >= 1 ? "none" : `blur(${(1 - p) * 8}px)`;
+  });
+  wmLine.style.width = (620 * ez(t, 7.6, 8.5, E.outCubic)) + "px";
+  wmTag.style.opacity = ez(t, 8.0, 8.7) * 0.9;
+}
+
+/* ── camera zoom + shake ── */
+const zoomAt = piecewise([0, 2.0, 6.3, 6.9, 8.2, 10], [1.22, 1.14, 1.0, 1.1, 1.045, 1.06]);
+const cam = $("cam");
+
+/* ── master timeline ── */
+const grid = $("grid"), radar = $("radar"), orb = $("orb"), flare = $("flare");
+const wave1 = $("wave1"), wave2 = $("wave2"), flash = $("flash"), scanstrip = $("scanstrip");
+const flashAt = piecewise([6.75, 6.9, 7.5], [0, 1, 0]);
+
+let start = null, finished = false;
+function frame(ts) {
+  if (finished) return;
+  if (start == null) start = ts;
+  const t = (ts - start) / 1000;
+
+  // camera
+  const shake = ez(t, 6.75, 6.85) * (1 - ez(t, 6.9, 7.25));
+  cam.style.transform =
+    `scale(${zoomAt(t)}) translate(${shake * Math.sin(t * 160) * 7}px, ${shake * Math.cos(t * 130) * 5}px)`;
+
+  // grid
+  const gridOp = ez(t, 1.8, 3.2) * (1 - ez(t, 6.5, 7.0) * 0.55);
+  grid.style.opacity = gridOp * 0.5;
+  grid.style.backgroundPosition = `${-t * 8}px ${-t * 3.2}px`;
+
+  renderTerm(t);
+
+  // ignition shockwaves + flare
+  const ig = ez(t, 2.0, 2.35, E.outExpo);
+  for (const [w, a, b] of [[wave1, 2.05, 3.1], [wave2, 2.35, 3.5]]) {
+    const p = ez(t, a, b, E.outCubic);
+    if (p > 0 && p < 1) {
+      const sz = 20 + p * 1400;
+      w.style.width = w.style.height = sz + "px";
+      w.style.opacity = (1 - p) * 0.7;
+    } else w.style.opacity = 0;
+  }
+  flare.style.opacity = ig * (1 - ez(t, 2.4, 3.2) * 0.55);
+
+  // core orb
+  const orbOn = ez(t, 2.1, 2.6);
+  const orbSz = 120 * orbOn * (1 + Math.sin(t * 4.2) * 0.06);
+  orb.style.width = orb.style.height = orbSz + "px";
+  orb.style.opacity = orbOn * (1 - ez(t, 6.7, 7.3) * 0.6);
+
+  renderRings(t);
+
+  // radar sweep
+  const rOn = ez(t, 3.2, 4.0) * (1 - ez(t, 6.6, 7.1) * 0.8);
+  radar.style.opacity = rOn * 0.5;
+  radar.style.transform = `translate(-50%,-50%) rotate(${t * 80}deg)`;
+
+  renderTele(t);
+  renderWordmark(t);
+
+  // flash + scan strip
+  flash.style.opacity = flashAt(t);
+  scanstrip.style.top = ((t * 260) % 1400 - 200) + "px";
+  scanstrip.style.opacity = ez(t, 1.8, 2.4) * (1 - ez(t, 6.6, 7.0)) * 0.25;
+
+  if (t >= DUR) { finish(); return; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ── exit: fade to black, hand off to the login picker ── */
+function callDone(attempt = 0) {
+  const api = window.pywebview && window.pywebview.api;
+  if (api && api.intro_done) { api.intro_done(); return; }
+  if (attempt < 20) setTimeout(() => callDone(attempt + 1), 150);
+  else location.replace("login.html");   // plain-browser preview fallback
+}
+function finish() {
+  if (finished) return;
+  finished = true;
+  $("skip").style.opacity = 0;
+  $("fade").classList.add("out");
+  setTimeout(callDone, 750);
+}
+
+setTimeout(() => { if (!finished) $("skip").style.opacity = 0.55; }, 1500);
+addEventListener("keydown", finish);
+addEventListener("mousedown", finish);
+</script>
+</body>
+</html>

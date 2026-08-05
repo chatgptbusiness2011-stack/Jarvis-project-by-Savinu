@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #05060f; }
+      body { font-family: "Inter", sans-serif; color: #fff; }
+      .orb { position: absolute; border-radius: 50%; filter: blur(57px); opacity: .55; }
+      .grid { position: absolute; inset: 0; opacity: .35;
+        background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+                          linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+        background-size: 59px 59px; }
+      .center { position: absolute; inset: 0; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; text-align: center; }
+      .title { font-size: 91px; font-weight: 900; line-height: 1.1;
+        background: linear-gradient(135deg, #ffffff 0%, #0A1F44 60%, #A8E600 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        padding: 0 115px; }
+      .subtitle { font-size: 29px; font-weight: 400; letter-spacing: 5px;
+        text-transform: uppercase; color: rgba(255,255,255,.65); margin-top: 36px; }
+      .rule { height: 4px; width: 345px; border-radius: 2px; margin-top: 31px;
+        background: linear-gradient(90deg, #0A1F44, #2D2D2D); }
+      .card { position: absolute; left: 50%; transform: translateX(-50%);
+        width: 1190px; font-size: 34px; font-weight: 600;
+        background: rgba(255,255,255,.05); backdrop-filter: blur(18px);
+        border: 1px solid rgba(255,255,255,.09); border-radius: 31px;
+        padding: 40px 54px;
+        box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+      .card .num { font-weight: 900; margin-right: 31px; }
+      .outro-title { font-size: 77px; font-weight: 900;
+        background: linear-gradient(135deg, #0A1F44, #2D2D2D);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="e2e-test-aviation" data-start="0" data-duration="10"
+         data-width="1920" data-height="1080"
+         style="position:relative; width:1920px; height:1080px;
+                background: linear-gradient(135deg, #0f0c29 0%, #1a1747 50%, #0b0d21 100%);">
+      <audio class="clip" data-start="0" data-duration="10" data-track-index="9" data-volume="1.0" src="../assets/e2e-test-aviation_voiceover.wav"></audio>
+      <div class="clip grid" data-start="0" data-duration="10" data-track-index="0"></div>
+      <div id="orb1" class="clip orb" data-start="0" data-duration="10" data-track-index="0"
+           style="width:806px;height:806px;top:-12%;right:-8%;
+                  background: radial-gradient(circle, #00E5FF55 0%, transparent 70%);"></div>
+      <div id="orb2" class="clip orb" data-start="0" data-duration="10" data-track-index="0"
+           style="width:576px;height:576px;bottom:-10%;left:-6%;
+                  background: radial-gradient(circle, #2D2D2D44 0%, transparent 70%);"></div>
+
+      <div id="intro" class="clip center" data-start="0" data-duration="2.50" data-track-index="1">
+        <div class="title" id="intro-title">Quiet Electric Planes: Future Flight</div>
+        <div class="rule" id="intro-rule"></div>
+        <div class="subtitle" id="intro-sub">Zero‑emission aviation taking off in 2024</div>
+      </div>
+
+      <div id="card0" class="clip card" data-start="2.50" data-duration="5.30" data-track-index="3" style="top:18.0%"><span class="num" style="color:#0A1F44">01</span>Eviation Alice: 9‑passenger, 1,000 km range, 30‑minute fast charge</div><div id="card1" class="clip card" data-start="3.56" data-duration="4.24" data-track-index="4" style="top:30.8%"><span class="num" style="color:#00E5FF">02</span>Heart ES‑30: 30‑seat hybrid‑electric, 400 km range, expected 2026 entry</div><div id="card2" class="clip card" data-start="4.62" data-duration="3.18" data-track-index="5" style="top:43.6%"><span class="num" style="color:#A8E600">03</span>CO₂ reduction up to 90% vs. traditional jet fuel</div><div id="card3" class="clip card" data-start="5.68" data-duration="2.12" data-track-index="6" style="top:56.400000000000006%"><span class="num" style="color:#2D2D2D">04</span>Cabin noise &lt;65 dB, comparable to a normal conversation</div><div id="card4" class="clip card" data-start="6.74" data-duration="1.06" data-track-index="7" style="top:69.2%"><span class="num" style="color:#FFFFFF">05</span>Airports adding ≥10 MW solar‑plus‑storage charging hubs by 2025</div>
+
+      <div id="outro" class="clip center" data-start="7.80" data-duration="2.20" data-track-index="8">
+        <div class="outro-title">Quiet Electric Planes: Future Flight</div>
+        <div class="subtitle">Zero‑emission aviation taking off in 2024</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#intro-title", { opacity: 0, y: 70, scale: 0.92, duration: 1.0, ease: "power3.out" }, 0.1);
+      tl.from("#intro-rule", { scaleX: 0, duration: 0.8, ease: "power2.out" }, 0.6);
+      tl.from("#intro-sub", { opacity: 0, y: 24, duration: 0.8 }, 0.8);
+      tl.to("#intro", { opacity: 0, scale: 1.05, duration: 0.5 }, 2.00);
+      tl.to("#orb1", { x: -115, y: 76, duration: 10, ease: "none" }, 0);
+      tl.to("#orb2", { x: 96, y: -57, duration: 10, ease: "none" }, 0);
+      tl.from("#card0", { opacity: 0, x: 60, duration: 0.7, ease: "power3.out" }, 2.50);
+      tl.from("#card1", { opacity: 0, x: -60, duration: 0.7, ease: "power3.out" }, 3.56);
+      tl.from("#card2", { opacity: 0, x: 60, duration: 0.7, ease: "power3.out" }, 4.62);
+      tl.from("#card3", { opacity: 0, x: -60, duration: 0.7, ease: "power3.out" }, 5.68);
+      tl.from("#card4", { opacity: 0, x: 60, duration: 0.7, ease: "power3.out" }, 6.74);
+      tl.from("#outro", { opacity: 0, scale: 0.9, duration: 0.8, ease: "power3.out" }, 7.80);
+      window.__timelines["e2e-test-aviation"] = tl;
+    </script>
+  </body>
+</html>

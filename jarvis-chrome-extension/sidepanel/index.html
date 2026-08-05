@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>J.A.R.V.I.S. — Web Agent</title>
+  <link rel="stylesheet" href="styles.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- ═══════ ONBOARDING SCREEN ═══════ -->
+  <div id="onboarding-screen" class="screen">
+    <div class="onboarding-container">
+      <div class="jarvis-logo-wrapper">
+        <div class="logo-ring ring-1"></div>
+        <div class="logo-ring ring-2"></div>
+        <div class="logo-ring ring-3"></div>
+        <div class="logo-core">J</div>
+      </div>
+      <h1 class="onboarding-title">J.A.R.V.I.S.</h1>
+      <p class="onboarding-subtitle">Just A Rather Very Intelligent System</p>
+      <p class="onboarding-desc">Paste your OpenRouter API key to activate the agent. All requests are routed through OpenRouter's free tier.</p>
+      
+      <div class="api-key-input-wrapper">
+        <input type="password" id="api-key-input" placeholder="sk-or-v1-..." autocomplete="off" spellcheck="false">
+        <button id="toggle-key-visibility" class="icon-btn" title="Show/Hide key">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      
+      <button id="save-key-btn" class="primary-btn" disabled>
+        <span>Initialize JARVIS</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </button>
+      
+      <p class="onboarding-hint">Get your free key at <a href="https://openrouter.ai/keys" target="_blank">openrouter.ai/keys</a></p>
+    </div>
+  </div>
+
+  <!-- ═══════ MAIN AGENT SCREEN ═══════ -->
+  <div id="main-screen" class="screen hidden">
+    <!-- Header -->
+    <header class="agent-header">
+      <div class="header-left">
+        <div class="status-orb" id="status-orb"></div>
+        <div class="header-info">
+          <span class="header-title">J.A.R.V.I.S.</span>
+          <span class="header-status" id="header-status">Ready</span>
+        </div>
+      </div>
+      <div class="header-right">
+        <button id="settings-btn" class="icon-btn" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button id="clear-btn" class="icon-btn" title="Clear conversation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Chat Area -->
+    <main class="chat-area" id="chat-area">
+      <div class="welcome-card" id="welcome-card">
+        <div class="welcome-orb-mini">
+          <div class="mini-ring r1"></div>
+          <div class="mini-ring r2"></div>
+          <div class="mini-core">J</div>
+        </div>
+        <h2>What can I help you with?</h2>
+        <div class="quick-actions">
+          <button class="quick-action" data-prompt="Search for the latest tech news today">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            Latest tech news
+          </button>
+          <button class="quick-action" data-prompt="Navigate to GitHub and star the top trending repository">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+            Navigate & interact
+          </button>
+          <button class="quick-action" data-prompt="Fill out the form on the current page with test data">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            Auto-fill forms
+          </button>
+          <button class="quick-action" data-prompt="Read the current page and summarize the main content">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            Summarize this page
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Execution Log (collapsible) -->
+    <div class="execution-log-wrapper" id="exec-log-wrapper">
+      <button class="exec-log-toggle" id="exec-log-toggle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+        <span id="exec-log-label">Execution Log</span>
+        <span class="exec-log-badge" id="exec-log-badge">0</span>
+      </button>
+      <div class="exec-log-content hidden" id="exec-log-content"></div>
+    </div>
+
+    <!-- Input Area -->
+    <div class="input-area">
+      <div class="input-wrapper">
+        <textarea id="user-input" placeholder="Tell JARVIS what to do..." rows="1" autofocus></textarea>
+        <button id="send-btn" class="send-btn" title="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+        <button id="stop-btn" class="stop-btn hidden" title="Stop">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        </button>
+      </div>
+      <div class="input-hints">
+        <span class="hint-key">Enter</span> to send · <span class="hint-key">Shift+Enter</span> new line
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════ SETTINGS MODAL ═══════ -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <h3>Settings</h3>
+      <div class="setting-group">
+        <label>OpenRouter API Key</label>
+        <div class="api-key-input-wrapper small">
+          <input type="password" id="settings-api-key" placeholder="sk-or-v1-...">
+          <button class="icon-btn small" id="toggle-settings-key">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <label>Model Configuration</label>
+        <div class="model-info">
+          <div class="model-row">
+            <span class="model-label">🧠 Planner</span>
+            <span class="model-value">openrouter/free</span>
+          </div>
+          <div class="model-row">
+            <span class="model-label">🧭 Navigator</span>
+            <span class="model-value">openrouter/free</span>
+          </div>
+          <div class="model-row">
+            <span class="model-label">🔬 Researcher</span>
+            <span class="model-value">minimax/minimax-m2.5:free</span>
+          </div>
+          <div class="model-row">
+            <span class="model-label">🐛 Debugger</span>
+            <span class="model-value">minimax/minimax-m2.5:free</span>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="save-settings-btn" class="primary-btn small">Save</button>
+        <button id="close-settings-btn" class="secondary-btn small">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="../agents/agent-core.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

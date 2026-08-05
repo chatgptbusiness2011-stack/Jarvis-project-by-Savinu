@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — 3D FORGE</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+  #stage {
+    position: relative; flex: 1; min-height: 0;
+    border: 1px solid var(--panel-line); overflow: hidden;
+    clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px),
+                       calc(100% - 18px) 100%, 0 100%, 0 18px);
+    background: radial-gradient(ellipse at 50% 40%, #0a1c26 0%, #030a0f 70%);
+  }
+  #stage canvas { display: block; }
+  #hint {
+    position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%);
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px;
+    color: var(--text-dim); pointer-events: none;
+  }
+  #load-err {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center; text-align: center;
+    color: var(--red); font-size: 13px; letter-spacing: 2px; line-height: 2;
+  }
+
+  /* ── hologram grab: fingertip cursors + tractor beams ── */
+  #cursor-layer {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 4;
+  }
+  /* picture-in-picture tracking cam */
+  #pip {
+    position: absolute; right: 14px; bottom: 14px; width: 224px; height: 126px;
+    z-index: 5; display: none; overflow: hidden; background: #000;
+    border: 1px solid var(--cyan-dim);
+    box-shadow: 0 0 18px rgba(0,229,255,0.25);
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px),
+                       calc(100% - 10px) 100%, 0 100%, 0 10px);
+  }
+  #pip.on { display: block; }
+  #pip video, #pip canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transform: scaleX(-1);
+  }
+  #pip .pip-tag {
+    position: absolute; left: 8px; top: 5px; z-index: 2;
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px;
+    color: var(--cyan-soft); text-shadow: 0 0 6px rgba(0,229,255,0.8);
+  }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">◮</span>
+    <h1>3D FORGE</h1>
+    <span class="sh-status" id="status">INITIALIZING RENDERER…</span>
+    <button id="hand" class="hud-btn">✋ HAND CONTROL: OFF</button>
+    <button id="rotate" class="hud-btn">AUTO-ROTATE: ON</button>
+    <button id="wire" class="hud-btn">WIREFRAME: OFF</button>
+  </header>
+
+  <main class="sub-main" style="flex-direction:column">
+    <div id="stage">
+      <canvas id="cursor-layer"></canvas>
+      <div id="pip">
+        <span class="pip-tag">TRACK-CAM</span>
+        <video id="pip-cam" autoplay playsinline muted></video>
+        <canvas id="pip-skel" width="320" height="180"></canvas>
+      </div>
+      <div id="hint">DRAG TO ORBIT · SCROLL TO ZOOM · RIGHT-DRAG TO PAN</div>
+      <div id="load-err"></div>
+    </div>
+  </main>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { HandLandmarker, FilesetResolver } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $ = (id) => document.getElementById(id);
+const stage = $("stage");
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+stage.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer)
+  .fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 200);
+camera.position.set(4.5, 3.2, 5.5);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 1.1;
+
+// lighting rig
+const key = new THREE.DirectionalLight(0xffffff, 2.2);
+key.position.set(6, 9, 5);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.left = key.shadow.camera.bottom = -8;
+key.shadow.camera.right = key.shadow.camera.top = 8;
+scene.add(key);
+scene.add(new THREE.HemisphereLight(0x8fd8e8, 0x0a1218, 0.55));
+const rim = new THREE.DirectionalLight(0x00e5ff, 1.1);
+rim.position.set(-6, 3, -6);
+scene.add(rim);
+
+// floor + grid
+const floor = new THREE.Mesh(
+  new THREE.CircleGeometry(9, 64).rotateX(-Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0x06121a, roughness: 0.85, metalness: 0.2 })
+);
+floor.position.y = -0.01;
+floor.receiveShadow = true;
+scene.add(floor);
+const grid = new THREE.GridHelper(18, 36, 0x0e6e80, 0x0a2e3a);
+grid.material.transparent = true;
+grid.material.opacity = 0.5;
+scene.add(grid);
+
+function fit() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const cl = $("cursor-layer");
+  cl.width = w; cl.height = h;
+}
+addEventListener("resize", fit);
+
+let objectRoot = null;
+let pivot = null;        // hologram-grab handle: rotate/scale about object centre
+let baseHalfH = 1;       // centre height at scale 1, keeps the model above the floor
+
+function makePivot(root) {
+  const box = new THREE.Box3().setFromObject(root);
+  const center = box.getCenter(new THREE.Vector3());
+  pivot = new THREE.Group();
+  pivot.position.copy(center);
+  scene.add(pivot);
+  pivot.attach(root);
+  baseHalfH = center.y - box.min.y;
+}
+
+function frameObject(root) {
+  // center + normalize scale, sit on the floor, aim camera
+  const box = new THREE.Box3().setFromObject(root);
+  const size = box.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z) || 1;
+  const scale = 3.2 / maxDim;
+  root.scale.setScalar(scale);
+  const box2 = new THREE.Box3().setFromObject(root);
+  const center = box2.getCenter(new THREE.Vector3());
+  root.position.x -= center.x;
+  root.position.z -= center.z;
+  root.position.y -= box2.min.y;
+  root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  controls.target.set(0, (box2.max.y - box2.min.y) / 2, 0);
+  makePivot(root);
+}
+
+function showError(msg) {
+  $("load-err").style.display = "flex";
+  $("load-err").innerHTML = msg;
+  $("status").textContent = "FORGE ERROR";
+}
+
+async function loadScene() {
+  const id = new URLSearchParams(location.search).get("scene");
+  if (!id) {
+    buildDemo();
+    $("status").textContent = "DEMO OBJECT · ARC REACTOR";
+    return;
+  }
+  // Real Forge (TripoSR) meshes are GLB files — try that first.
+  try {
+    const head = await fetch(`generated/${encodeURIComponent(id)}.glb`,
+                             { method: "HEAD", cache: "no-store" });
+    if (head.ok) {
+      const gltf = await new GLTFLoader().loadAsync(
+        `generated/${encodeURIComponent(id)}.glb`);
+      objectRoot = gltf.scene;
+      // vertex-colored meshes: give them a matte, believable surface
+      objectRoot.traverse((o) => {
+        if (o.isMesh && o.material && !o.material.map) {
+          o.material.vertexColors = o.geometry.hasAttribute("color");
+          o.material.roughness = 0.65;
+          o.material.metalness = 0.05;
+          o.material.side = THREE.DoubleSide;
+          o.material.needsUpdate = true;
+        }
+      });
+      scene.add(objectRoot);
+      frameObject(objectRoot);
+      $("status").textContent = `PHOTOREAL OBJECT LOADED · ${id.toUpperCase()}`;
+      return;
+    }
+  } catch (e) { /* fall through to the JS-forge scene format */ }
+  try {
+    const r = await fetch(`generated/${encodeURIComponent(id)}.js`, { cache: "no-store" });
+    if (!r.ok) throw new Error("scene file not found");
+    const code = await r.text();
+    const factory = new Function("THREE", "scene", `${code}\nreturn buildObject(THREE, scene);`);
+    objectRoot = factory(THREE, scene) || null;
+    if (!objectRoot) throw new Error("buildObject returned nothing");
+    if (!objectRoot.parent) scene.add(objectRoot);
+    frameObject(objectRoot);
+    $("status").textContent = `OBJECT LOADED · ${id.toUpperCase()}`;
+  } catch (e) {
+    showError(`⚠ FAILED TO MATERIALIZE OBJECT<br><small>${e.message}</small>`);
+    buildDemo();
+  }
+}
+
+function buildDemo() {
+  // fallback / demo: a small arc reactor
+  const g = new THREE.Group();
+  const metal = new THREE.MeshPhysicalMaterial({ color: 0x9fb2bd, metalness: 1, roughness: 0.32 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x22303a, metalness: 0.8, roughness: 0.5 });
+  const glow = new THREE.MeshStandardMaterial({ color: 0x9ff2ff, emissive: 0x37d6ff, emissiveIntensity: 2.2, roughness: 0.1 });
+  g.add(new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.28, 32, 96), metal));
+  const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.3, 48), glow);
+  inner.rotation.x = Math.PI / 2; g.add(inner);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const coil = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.5, 0.36), dark);
+    coil.position.set(Math.cos(a) * 1.02, Math.sin(a) * 1.02, 0);
+    coil.rotation.z = a;
+    g.add(coil);
+  }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.78, 0.05, 16, 64), glow);
+  g.add(ring);
+  g.rotation.x = -Math.PI / 2.6;
+  objectRoot = g;
+  scene.add(g);
+  frameObject(g);
+}
+
+/* ═══════════════════ HOLOGRAM GRAB ═══════════════════
+   Bare-hand control of the hologram. Pinch (thumb+index) to
+   tractor-lock it: move your hand to spin it, flick and release
+   to throw it into a momentum spin. Pinch with BOTH hands and
+   pull apart / together to scale, or wheel your hands around
+   each other to roll it. Rotation and scaling act on `pivot`,
+   so the object always turns about its own centre.              */
+const DEMO_HANDS = new URLSearchParams(location.search).has("demo");
+const curs = $("cursor-layer"), cctx = curs.getContext("2d");
+const pipV = $("pip-cam"), pctx = $("pip-skel").getContext("2d");
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+               [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+
+let handOn = false, landmarker = null, camStream = null;
+let mode = "IDLE";                    // IDLE | ROTATE | SCALE
+let anchor = null;                    // previous pinch point while rotating
+let wx = 0, wy = 0;                   // angular momentum, rad/s
+let scale0 = 1, dist0 = 1, angPrev = 0;
+const pinchSt = [false, false];
+let idleStatus = "";
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pinchD = (h) => Math.hypot(h[4].x - h[8].x, h[4].y - h[8].y);
+/* pinch point, mirrored so it moves like a mouse cursor */
+const pp = (h) => ({ x: 1 - (h[4].x + h[8].x) / 2, y: (h[4].y + h[8].y) / 2 });
+
+const yAxis = new THREE.Vector3(0, 1, 0);
+function rotYaw(a) { pivot?.rotateOnWorldAxis(yAxis, a); }
+function rotPitch(a) {
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  pivot?.rotateOnWorldAxis(right, a);
+}
+const setStatus = (t) => { $("status").textContent = t; };
+
+function gesture(hands, dt) {
+  // hysteresis per slot (hands arrive sorted by wrist x)
+  for (let i = 0; i < 2; i++) {
+    if (!hands[i]) { pinchSt[i] = false; continue; }
+    const d = pinchD(hands[i]);
+    pinchSt[i] = pinchSt[i] ? d < 0.085 : d < 0.05;
+  }
+  const P = hands.map((h, i) => (pinchSt[i] ? pp(h) : null)).filter(Boolean);
+
+  if (P.length >= 2 && pivot) {                    // ── dual pinch: scale + roll
+    const d = Math.hypot(P[1].x - P[0].x, P[1].y - P[0].y);
+    const a = Math.atan2(P[1].y - P[0].y, P[1].x - P[0].x);
+    if (mode !== "SCALE") {
+      mode = "SCALE"; dist0 = Math.max(d, 0.01); scale0 = pivot.scale.x; angPrev = a;
+      wx = wy = 0;
+      setStatus("TRACTOR LOCK · DUAL — SCALE + ROLL");
+    }
+    const s = clamp(scale0 * d / dist0, 0.25, 6);
+    pivot.scale.setScalar(s);
+    pivot.position.y = baseHalfH * s;
+    let da = a - angPrev;
+    if (da > Math.PI) da -= 2 * Math.PI;
+    if (da < -Math.PI) da += 2 * Math.PI;
+    const fwd = camera.getWorldDirection(new THREE.Vector3());
+    pivot.rotateOnWorldAxis(fwd, -da);
+    angPrev = a;
+  } else if (P.length === 1 && pivot) {            // ── single pinch: spin
+    const p = P[0];
+    if (mode !== "ROTATE") {
+      mode = "ROTATE"; anchor = p; wx = wy = 0;
+      setStatus("TRACTOR LOCK — MOVE TO SPIN, FLICK TO THROW");
+    }
+    const K = 6.0;
+    const dx = (p.x - anchor.x) * K, dy = (p.y - anchor.y) * K * 0.8;
+    rotYaw(dx); rotPitch(dy);
+    if (dt > 0) {                                  // momentum estimate (EMA)
+      wy = wy * 0.7 + (dx / dt) * 0.3;
+      wx = wx * 0.7 + (dy / dt) * 0.3;
+    }
+    anchor = p;
+  } else if (mode !== "IDLE") {                    // ── released: keep momentum
+    mode = "IDLE";
+    setStatus(idleStatus);
+    if (Math.hypot(wx, wy) > 1.5) setStatus("RELEASED — MOMENTUM SPIN");
+  }
+}
+
+function momentum(dt) {
+  if (mode !== "IDLE" || (Math.abs(wx) < 0.05 && Math.abs(wy) < 0.05)) return;
+  rotYaw(wy * dt); rotPitch(wx * dt);
+  const f = Math.pow(0.18, dt);                    // ~2.5 s glide
+  wx *= f; wy *= f;
+}
+
+/* ── holographic cursors + tractor beams ── */
+function drawCursors(hands, time) {
+  const w = curs.width, h = curs.height;
+  cctx.clearRect(0, 0, w, h);
+  if (!handOn || !hands.length || !pivot) return;
+
+  // object centre in screen space (beam target)
+  const v = pivot.position.clone().project(camera);
+  const ox = (v.x * 0.5 + 0.5) * w, oy = (-v.y * 0.5 + 0.5) * h;
+
+  const pts = [];
+  hands.forEach((hd, i) => {
+    const p = pp(hd);
+    const x = p.x * w, y = p.y * h;
+    const pin = pinchSt[i];
+    pts.push([x, y, pin]);
+
+    if (pin) {                                     // tractor beam: wobbly energy line
+      cctx.save();
+      cctx.strokeStyle = "rgba(0,229,255,0.55)";
+      cctx.lineWidth = 2;
+      cctx.shadowColor = "rgba(0,229,255,0.9)";
+      cctx.shadowBlur = 10;
+      cctx.beginPath();
+      const SEG = 14;
+      for (let s = 0; s <= SEG; s++) {
+        const t = s / SEG;
+        const mx = x + (ox - x) * t, my = y + (oy - y) * t;
+        const amp = Math.sin(Math.PI * t) * 7;
+        const jx = Math.sin(time * 13 + s * 1.7 + i * 9) * amp;
+        const jy = Math.cos(time * 11 + s * 2.3 + i * 7) * amp;
+        s ? cctx.lineTo(mx + jx, my + jy) : cctx.moveTo(mx, my);
+      }
+      cctx.stroke();
+      cctx.restore();
+    }
+
+    // fingertip reticle
+    cctx.save();
+    cctx.shadowColor = "rgba(0,229,255,0.9)";
+    cctx.shadowBlur = pin ? 16 : 8;
+    cctx.strokeStyle = pin ? "rgba(190,250,255,0.98)" : "rgba(0,229,255,0.55)";
+    cctx.lineWidth = pin ? 2.5 : 1.5;
+    const r = pin ? 11 : 20;
+    cctx.beginPath(); cctx.arc(x, y, r, 0, 7); cctx.stroke();
+    if (pin) {
+      cctx.beginPath();
+      cctx.moveTo(x - r - 8, y); cctx.lineTo(x - r, y);
+      cctx.moveTo(x + r, y); cctx.lineTo(x + r + 8, y);
+      cctx.moveTo(x, y - r - 8); cctx.lineTo(x, y - r);
+      cctx.moveTo(x, y + r); cctx.lineTo(x, y + r + 8);
+      cctx.stroke();
+    }
+    cctx.restore();
+  });
+
+  if (mode === "SCALE" && pts.length >= 2) {       // link line + live scale readout
+    const [a, b] = pts;
+    cctx.save();
+    cctx.setLineDash([6, 6]);
+    cctx.strokeStyle = "rgba(120,240,255,0.7)";
+    cctx.lineWidth = 1.5;
+    cctx.beginPath(); cctx.moveTo(a[0], a[1]); cctx.lineTo(b[0], b[1]); cctx.stroke();
+    cctx.setLineDash([]);
+    cctx.font = "600 13px 'Consolas', monospace";
+    cctx.textAlign = "center";
+    cctx.fillStyle = "rgba(190,250,255,0.95)";
+    cctx.shadowColor = "rgba(0,229,255,0.8)";
+    cctx.shadowBlur = 8;
+    cctx.fillText(`◈ ${(pivot.scale.x * 100).toFixed(0)}%`,
+                  (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 12);
+    cctx.restore();
+  }
+}
+
+function drawPip(hands) {
+  pctx.clearRect(0, 0, 320, 180);
+  if (!hands.length || DEMO_HANDS) return;
+  pctx.strokeStyle = "rgba(0,229,255,0.8)";
+  pctx.lineWidth = 1.5;
+  for (const hd of hands) {
+    for (const [a, b] of BONES) {
+      if (!hd[a] || !hd[b]) continue;
+      pctx.beginPath();
+      pctx.moveTo(hd[a].x * 320, hd[a].y * 180);
+      pctx.lineTo(hd[b].x * 320, hd[b].y * 180);
+      pctx.stroke();
+    }
+  }
+}
+
+/* ── scripted hands (?demo=1) so the grab can run without a camera ── */
+let demoT0 = null;
+function demoHands(nowMs) {
+  if (demoT0 === null) demoT0 = nowMs;
+  const t = ((nowMs - demoT0) / 1000) % 16;
+  const mk = (x, y, pinched) => {
+    const h = [];
+    h[0] = { x, y: y + 0.12 };
+    const off = pinched ? 0.012 : 0.09;
+    h[4] = { x: x - off / 2, y };
+    h[8] = { x: x + off / 2, y };
+    return h;
+  };
+  if (t < 3)  return [mk(0.25 + (t / 3) * 0.5, 0.5, true)];          // pinch-drag: spin
+  if (t < 4.5) return [mk(0.75, 0.5, false)];                        // release: momentum
+  if (t < 8) { const s = (t - 4.5) / 3.5;                            // dual: scale up
+    return [mk(0.5 - 0.08 - s * 0.17, 0.5, true), mk(0.5 + 0.08 + s * 0.17, 0.5, true)]; }
+  if (t < 11) { const a = (t - 8) / 3 * Math.PI * 0.7;               // dual: roll
+    const r = 0.25;
+    return [mk(0.5 - Math.cos(a) * r, 0.5 - Math.sin(a) * r, true),
+            mk(0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, true)]; }
+  if (t < 13) { const s = 1 - (t - 11) / 2;                          // dual: scale down
+    return [mk(0.5 - 0.07 - s * 0.18, 0.5, true), mk(0.5 + 0.07 + s * 0.18, 0.5, true)]; }
+  return [];                                                          // hands away
+}
+
+/* ── model + camera bring-up (same pattern as the other HUDs) ── */
+async function loadHandModel() {
+  if (landmarker) return;
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const localModel = `${location.protocol}//${location.hostname}:5000/models/hand_landmarker.task`;
+  const fallback = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  let modelPath = localModel;
+  try { const r = await fetch(localModel, { method: "HEAD" }); if (!r.ok) modelPath = fallback; }
+  catch { modelPath = fallback; }
+  landmarker = await HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: modelPath, delegate: "GPU" },
+    runningMode: "VIDEO", numHands: 2,
+  });
+}
+
+async function enableHand() {
+  $("hand").textContent = "✋ HAND CONTROL: SUMMONING…";
+  try {
+    if (!DEMO_HANDS) {
+      camStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 640 }, height: { ideal: 360 } }, audio: false,
+      });
+      pipV.srcObject = camStream;
+      await pipV.play();
+      await loadHandModel();
+      $("pip").classList.add("on");
+    }
+    handOn = true;
+    controls.autoRotate = false;
+    $("rotate").textContent = "AUTO-ROTATE: OFF";
+    $("hand").textContent = "✋ HAND CONTROL: ON";
+    $("hand").classList.add("on");
+    idleStatus = "HAND CONTROL ONLINE — PINCH TO GRAB";
+    setStatus(idleStatus);
+    $("hint").textContent = "🤏 PINCH — GRAB & SPIN · 🤏🤏 BOTH HANDS — SCALE & ROLL · FLICK — THROW";
+  } catch (e) {
+    $("hand").textContent = "✋ HAND CONTROL: OFF";
+    setStatus("OPTICS FAILED — CAMERA UNAVAILABLE");
+  }
+}
+
+function disableHand() {
+  handOn = false;
+  mode = "IDLE"; wx = wy = 0; demoT0 = null;
+  camStream?.getTracks().forEach((tr) => tr.stop());
+  camStream = null;
+  $("pip").classList.remove("on");
+  cctx.clearRect(0, 0, curs.width, curs.height);
+  $("hand").textContent = "✋ HAND CONTROL: OFF";
+  $("hand").classList.remove("on");
+  $("hint").textContent = "DRAG TO ORBIT · SCROLL TO ZOOM · RIGHT-DRAG TO PAN";
+  setStatus("HAND CONTROL OFFLINE");
+}
+
+$("hand").addEventListener("click", () => (handOn ? disableHand() : enableHand()));
+
+/* debug/testing hooks (harmless in production) */
+window._holoTick = (now, dt) => { handTick(now, dt); momentum(dt); renderer.render(scene, camera); };
+window._holo = () => ({
+  mode, handOn, wx: +wx.toFixed(2), wy: +wy.toFixed(2),
+  scale: pivot ? +pivot.scale.x.toFixed(3) : null,
+  rot: pivot ? pivot.rotation.toArray().slice(0, 3).map((v) => +(+v).toFixed(2)) : null,
+});
+
+function handTick(now, dt) {
+  if (!handOn) return;
+  let hands = [];
+  if (DEMO_HANDS) hands = demoHands(now);
+  else if (landmarker && pipV.videoWidth)
+    hands = (landmarker.detectForVideo(pipV, now).landmarks || []);
+  hands = hands.slice(0, 2).sort((a, b) => a[0].x - b[0].x);
+  gesture(hands, dt);
+  drawPip(hands);
+  drawCursors(hands, now / 1000);
+}
+
+$("rotate").addEventListener("click", () => {
+  controls.autoRotate = !controls.autoRotate;
+  $("rotate").textContent = `AUTO-ROTATE: ${controls.autoRotate ? "ON" : "OFF"}`;
+});
+let wireOn = false;
+$("wire").addEventListener("click", () => {
+  wireOn = !wireOn;
+  objectRoot?.traverse((o) => { if (o.isMesh) o.material.wireframe = wireOn; });
+  $("wire").textContent = `WIREFRAME: ${wireOn ? "ON" : "OFF"}`;
+});
+
+fit();
+loadScene();
+let prevT = performance.now();
+renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  const dt = Math.min((now - prevT) / 1000, 0.05);
+  prevT = now;
+  handTick(now, dt);
+  momentum(dt);
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — MAPS</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css">
+<style>
+  html, body { overflow: hidden; background: var(--bg); }
+
+  /* ── the map itself: hidden until the orb has parked ── */
+  #map {
+    position: fixed; inset: 0; opacity: 0;
+    filter: blur(18px) saturate(0.6);
+    transform: scale(1.09);
+    transition: opacity 1.1s ease, filter 1.3s ease, transform 1.6s cubic-bezier(0.2,0.7,0.25,1);
+  }
+  #map.live { opacity: 1; filter: none; transform: scale(1); }
+  .maplibregl-ctrl-attrib {
+    background: rgba(3,10,15,0.72) !important;
+    font-family: var(--font-mono); font-size: 9px;
+  }
+  .maplibregl-ctrl-attrib a { color: var(--text-dim) !important; }
+
+  /* ── glass overlay above the map: grid, vignette, sweep ── */
+  #veil {
+    position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0;
+    transition: opacity 1.4s ease 0.5s;
+    background:
+      radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,0.55) 88%),
+      linear-gradient(rgba(0,229,255,0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.035) 1px, transparent 1px);
+    background-size: 100% 100%, 110px 110px, 110px 110px;
+  }
+  #veil.on { opacity: 1; }
+  #sweep {
+    position: fixed; left: 0; right: 0; height: 180px; z-index: 4;
+    pointer-events: none; opacity: 0;
+    background: linear-gradient(180deg, transparent,
+                rgba(0,229,255,0.10) 55%, rgba(0,229,255,0.5) 82%, transparent 84%);
+  }
+  #sweep.run { animation: sweepDown 2.2s cubic-bezier(0.35,0,0.2,1); }
+  @keyframes sweepDown {
+    0%   { opacity: 0; transform: translateY(-200px); }
+    12%  { opacity: 1; }
+    100% { opacity: 0; transform: translateY(100vh); }
+  }
+
+  /* ══════════════ THE TRAVELLING ORB ══════════════ */
+  #orb-wrap {
+    position: fixed; left: 0; top: 0; width: 360px; height: 360px;
+    z-index: 30; pointer-events: none;
+    opacity: 0; transition: opacity 0.55s ease;
+    will-change: transform;
+  }
+  #orb-wrap.lit { opacity: 1; }
+  #orb-wrap.parked { pointer-events: auto; cursor: pointer; }
+  #orb { width: 100%; height: 100%; overflow: visible; }
+  #orb g { transform-origin: 500px 500px; }
+  .o-slow { animation: orot 46s linear infinite; }
+  .o-med  { animation: orot 22s linear infinite reverse; }
+  .o-fast { animation: orot 9s  linear infinite; }
+  @keyframes orot { to { transform: rotate(360deg); } }
+  #o-core  { animation: corePulse 2.4s ease-in-out infinite; transform-origin: 500px 500px; }
+  #o-halo  { animation: haloPulse 3.4s ease-in-out infinite; transform-origin: 500px 500px; }
+  @keyframes corePulse { 0%,100% { r: 62; opacity: 1; } 50% { r: 70; opacity: 0.9; } }
+  @keyframes haloPulse { 0%,100% { opacity: 0.75; transform: scale(1); }
+                         50%     { opacity: 1;    transform: scale(1.08); } }
+  /* data-arrival flash on the parked orb */
+  #orb-wrap.ping #o-halo { animation: haloPing 0.75s ease-out 2; }
+  @keyframes haloPing { 0% { opacity: 1; transform: scale(1); }
+                        100% { opacity: 0.4; transform: scale(1.5); } }
+
+  /* orb caption during the intro */
+  #orb-tag {
+    position: fixed; left: 50%; top: calc(50% + 190px); transform: translateX(-50%);
+    z-index: 31; font-family: var(--font-mono); font-size: 11px; letter-spacing: 5px;
+    color: var(--cyan-soft); text-shadow: 0 0 14px rgba(0,229,255,0.7);
+    opacity: 0; transition: opacity 0.5s ease;
+  }
+  #orb-tag.on { opacity: 1; }
+
+  /* ══════════════ FLOATING HUD CHROME ══════════════ */
+  .fade-panel { opacity: 0; transform: translateY(-12px);
+                transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2,0.8,0.3,1); }
+  .fade-panel.on { opacity: 1; transform: none; }
+
+  #mhead {
+    position: fixed; top: 14px; left: 16px; right: 16px; z-index: 10;
+    display: flex; align-items: center; gap: 14px; padding: 9px 16px;
+    border: 1px solid var(--panel-line); background: rgba(3,12,18,0.82);
+    backdrop-filter: blur(6px);
+    clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px),
+                       calc(100% - 12px) 100%, 0 100%, 0 12px);
+  }
+  #mhead h1 {
+    font-size: 14px; font-weight: 400; letter-spacing: 6px; color: var(--cyan);
+    text-shadow: 0 0 14px rgba(0,229,255,0.6);
+  }
+  #mhead .sh-ico { font-size: 17px; color: var(--cyan); }
+  #status { font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px;
+            color: var(--text-dim); margin-right: auto; }
+  #search {
+    width: 300px; background: rgba(4,16,24,0.9); color: var(--text);
+    border: 1px solid var(--cyan-dim); outline: none;
+    font-family: var(--font-mono); font-size: 12px; padding: 8px 12px;
+  }
+  #search:focus { border-color: var(--cyan); box-shadow: 0 0 16px rgba(0,229,255,0.25); }
+  #search::placeholder { color: var(--text-dim); letter-spacing: 1px; }
+
+  /* results rail */
+  #rail {
+    position: fixed; left: 16px; top: 76px; width: 310px; z-index: 10;
+    max-height: calc(100vh - 190px); overflow-y: auto;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  #rail::-webkit-scrollbar { width: 4px; }
+  #rail::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+  .hit {
+    padding: 10px 13px; cursor: pointer; position: relative;
+    background: rgba(5,20,28,0.86); border: 1px solid var(--panel-line);
+    border-left: 3px solid var(--cyan);
+    animation: hitIn 0.45s cubic-bezier(0.2,0.8,0.3,1) both;
+    transition: background 0.2s ease, transform 0.2s ease;
+  }
+  .hit:hover { background: rgba(0,229,255,0.14); transform: translateX(4px); }
+  .hit.active { border-left-color: var(--amber); background: rgba(255,180,84,0.1); }
+  .hit b { display: block; font-size: 13px; letter-spacing: 1px; color: var(--text); }
+  .hit small { display: block; margin-top: 3px; font-family: var(--font-mono);
+               font-size: 10px; color: var(--text-dim); line-height: 1.45;
+               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hit .idx { position: absolute; right: 10px; top: 9px;
+              font-family: var(--font-mono); font-size: 10px; color: var(--cyan-dim); }
+  @keyframes hitIn { from { opacity: 0; transform: translateX(-22px); } }
+
+  /* telemetry strip */
+  #readout {
+    position: fixed; left: 16px; bottom: 16px; z-index: 10;
+    display: flex; gap: 0; border: 1px solid var(--panel-line);
+    background: rgba(3,12,18,0.85); backdrop-filter: blur(6px);
+    clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px),
+                       calc(100% - 10px) 100%, 0 100%, 0 10px);
+  }
+  #readout .ro {
+    padding: 8px 16px; border-right: 1px solid var(--panel-line);
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px;
+  }
+  #readout .ro:last-child { border-right: none; }
+  #readout .ro span { display: block; color: var(--text-dim); font-size: 9px;
+                      letter-spacing: 2px; margin-bottom: 3px; }
+  #readout .ro b { color: var(--cyan-soft); font-weight: 400; font-size: 11px; }
+
+  /* ══════════════ MARKERS ══════════════ */
+  .mk { position: relative; width: 0; height: 0; }
+  .mk .core {
+    position: absolute; left: -5px; top: -5px; width: 10px; height: 10px;
+    border-radius: 50%; background: var(--cyan);
+    box-shadow: 0 0 12px 3px rgba(0,229,255,0.85);
+    animation: mkDrop 0.5s cubic-bezier(0.2,1.3,0.4,1) both;
+  }
+  .mk .ring {
+    position: absolute; left: -9px; top: -9px; width: 18px; height: 18px;
+    border: 1.5px solid var(--cyan); border-radius: 50%;
+    animation: mkPulse 2.6s ease-out infinite;
+  }
+  .mk .ring.d2 { animation-delay: 0.85s; }
+  .mk .ring.d3 { animation-delay: 1.7s; }
+  @keyframes mkPulse {
+    0%   { transform: scale(0.5); opacity: 0.9; }
+    100% { transform: scale(4.6); opacity: 0; }
+  }
+  @keyframes mkDrop { from { transform: translateY(-26px) scale(0.2); opacity: 0; } }
+  .mk .chip {
+    position: absolute; left: 14px; top: -16px; white-space: nowrap;
+    padding: 5px 11px 5px 9px; pointer-events: none;
+    background: rgba(3,14,20,0.9); border: 1px solid var(--cyan-dim);
+    border-left: 2px solid var(--cyan);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+    animation: chipIn 0.5s ease 0.18s both;
+  }
+  @keyframes chipIn { from { opacity: 0; transform: translateX(-14px); } }
+  .mk .chip b { display: block; font-family: var(--font-head); font-size: 12px;
+                letter-spacing: 1.5px; color: var(--text); }
+  .mk .chip small { font-family: var(--font-mono); font-size: 9px;
+                    letter-spacing: 1px; color: var(--cyan-soft); }
+  .mk.origin .ring { border-color: var(--green); }
+  .mk.origin .core { background: var(--green); box-shadow: 0 0 12px 3px rgba(70,224,140,0.8); }
+  .mk.origin .chip { border-left-color: var(--green); }
+  .mk.dest .ring { border-color: var(--amber); }
+  .mk.dest .core { background: var(--amber); box-shadow: 0 0 12px 3px rgba(255,180,84,0.8); }
+  .mk.dest .chip { border-left-color: var(--amber); }
+
+  #err {
+    position: fixed; inset: 0; z-index: 40; display: none;
+    align-items: center; justify-content: center; text-align: center;
+    color: var(--red); font-size: 13px; letter-spacing: 3px; line-height: 2.2;
+    background: rgba(3,10,15,0.86);
+  }
+</style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="veil"></div>
+  <div id="sweep"></div>
+  <div class="scanlines"></div>
+
+  <header id="mhead" class="fade-panel">
+    <span class="sh-ico">◈</span>
+    <h1>GEOSPATIAL</h1>
+    <span id="status">ESTABLISHING LINK…</span>
+    <input id="search" placeholder="SEARCH A PLACE, ADDRESS, LANDMARK…" spellcheck="false" autocomplete="off">
+    <button id="pitch-btn" class="hud-btn">TILT: 3D</button>
+    <button id="close-btn" class="hud-btn danger">✕ CLOSE</button>
+  </header>
+
+  <div id="rail"></div>
+
+  <div id="readout" class="fade-panel">
+    <div class="ro"><span>TARGET</span><b id="ro-name">—</b></div>
+    <div class="ro"><span>COORDINATES</span><b id="ro-coord">—</b></div>
+    <div class="ro"><span>ZOOM</span><b id="ro-zoom">—</b></div>
+    <div class="ro"><span>SOURCE</span><b id="ro-src">OPENSTREETMAP</b></div>
+  </div>
+
+  <!-- ══════════════ ARC-REACTOR ORB (carried in from the main HUD) ══════════════ -->
+  <div id="orb-wrap">
+    <svg id="orb" viewBox="0 0 1000 1000">
+      <defs>
+        <radialGradient id="oCore" cx="50%" cy="50%" r="50%">
+          <stop offset="0%"   stop-color="#eaffff"/>
+          <stop offset="35%"  stop-color="#9df2ff"/>
+          <stop offset="70%"  stop-color="#19b8d4"/>
+          <stop offset="100%" stop-color="#04222e"/>
+        </radialGradient>
+        <radialGradient id="oHalo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%"   stop-color="rgba(120,235,255,0.55)"/>
+          <stop offset="55%"  stop-color="rgba(0,229,255,0.20)"/>
+          <stop offset="100%" stop-color="rgba(0,229,255,0)"/>
+        </radialGradient>
+        <linearGradient id="oArc" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%"   stop-color="#00e5ff"/>
+          <stop offset="100%" stop-color="#005f73"/>
+        </linearGradient>
+        <filter id="oGlow" x="-60%" y="-60%" width="220%" height="220%">
+          <feGaussianBlur stdDeviation="8" result="b"/>
+          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+      </defs>
+
+      <circle id="o-halo" cx="500" cy="500" r="230" fill="url(#oHalo)"/>
+      <g class="o-slow" id="o-ticks"></g>
+      <g class="o-med"  id="o-segs"></g>
+      <g class="o-fast" filter="url(#oGlow)">
+        <path d="M 500 210 A 290 290 0 0 1 745 355" fill="none"
+              stroke="url(#oArc)" stroke-width="7" stroke-linecap="round"/>
+        <path d="M 500 790 A 290 290 0 0 1 255 645" fill="none"
+              stroke="url(#oArc)" stroke-width="7" stroke-linecap="round"/>
+      </g>
+      <g class="o-slow" id="o-coils"></g>
+      <circle cx="500" cy="500" r="86" fill="none" stroke="#0e4a5c" stroke-width="10"/>
+      <circle id="o-core" cx="500" cy="500" r="62" fill="url(#oCore)"/>
+      <circle cx="500" cy="500" r="28" fill="#f2ffff" opacity="0.95"/>
+    </svg>
+  </div>
+  <div id="orb-tag">J.A.R.V.I.S · GEOSPATIAL MODULE</div>
+
+  <div id="err"></div>
+
+<script src="https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js"></script>
+<script>
+const $   = (id) => document.getElementById(id);
+const API = `${location.protocol}//${location.hostname}:5000`;
+const WS  = `ws://${location.hostname}:5000`;
+
+/* ═══════════════════════════════════════════════════════════════
+   1. TILE PROVIDERS — both free, both OpenMapTiles schema, so the
+      same style definition works against either one.
+   ═══════════════════════════════════════════════════════════════ */
+const PROVIDERS = [
+  { id: "openfreemap",
+    tiles: "https://tiles.openfreemap.org/planet",
+    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+    font: ["Noto Sans Regular"], fontBold: ["Noto Sans Bold"],
+    attribution: "© OpenStreetMap contributors · OpenFreeMap" },
+  { id: "carto",
+    tiles: "https://tiles.basemaps.cartocdn.com/vector/carto.streets/v1/tiles.json",
+    glyphs: "https://tiles.basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
+    font: ["Open Sans Regular"], fontBold: ["Open Sans Bold"],
+    attribution: "© OpenStreetMap contributors · © CARTO" },
+];
+
+/* ═══════════════════════════════════════════════════════════════
+   2. THE JARVIS MAP STYLE — hand-written, every colour ours.
+   ═══════════════════════════════════════════════════════════════ */
+function jarvisStyle(p) {
+  const S = "om";
+  return {
+    version: 8,
+    glyphs: p.glyphs,
+    sources: {
+      [S]: { type: "vector", url: p.tiles, attribution: p.attribution },
+    },
+    // NOTE: deliberately no `light` / `sky` override. Tinting the light
+    // washes extruded buildings out to pale blue and the fog blend puts a
+    // haze over the whole scene — the engine defaults keep the near-black
+    // ground the HUD is built around.
+    layers: [
+      { id: "bg", type: "background",
+        paint: { "background-color": "#020a10" } },
+
+      /* land + green */
+      { id: "landcover", type: "fill", source: S, "source-layer": "landcover",
+        paint: { "fill-color": "#062521", "fill-opacity": 0.45 } },
+      { id: "park", type: "fill", source: S, "source-layer": "park",
+        paint: { "fill-color": "#06302a", "fill-opacity": 0.4 } },
+
+      /* water */
+      { id: "water", type: "fill", source: S, "source-layer": "water",
+        paint: { "fill-color": "#04202f", "fill-opacity": 0.95 } },
+      { id: "water-edge", type: "line", source: S, "source-layer": "water",
+        paint: { "line-color": "rgba(0,229,255,0.32)", "line-width": 1.1 } },
+      { id: "waterway", type: "line", source: S, "source-layer": "waterway",
+        paint: { "line-color": "#0a3a52", "line-width":
+          ["interpolate", ["linear"], ["zoom"], 8, 0.5, 16, 2.4] } },
+
+      /* roads — casing first, then the glowing core */
+      { id: "road-casing", type: "line", source: S, "source-layer": "transportation",
+        filter: ["!=", ["get", "class"], "path"],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "rgba(0,229,255,0.10)",
+          "line-width": ["interpolate", ["exponential", 1.5], ["zoom"],
+            6, 1.6, 12, 5, 16, 16, 20, 44],
+        } },
+      { id: "road-minor", type: "line", source: S, "source-layer": "transportation",
+        filter: ["match", ["get", "class"],
+          ["minor", "service", "track", "path"], true, false],
+        minzoom: 12,
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#0e3d50",
+          "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 12, 0.5, 20, 12],
+        } },
+      { id: "road-secondary", type: "line", source: S, "source-layer": "transportation",
+        filter: ["match", ["get", "class"],
+          ["secondary", "tertiary"], true, false],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#12556c",
+          "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 0.7, 16, 6, 20, 20],
+        } },
+      { id: "road-primary", type: "line", source: S, "source-layer": "transportation",
+        filter: ["match", ["get", "class"],
+          ["motorway", "trunk", "primary"], true, false],
+        layout: { "line-cap": "round", "line-join": "round" },
+        paint: {
+          "line-color": "#1d7e9c",
+          "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 5, 0.8, 12, 3.4, 16, 9, 20, 26],
+          "line-blur": 0.6,
+        } },
+      { id: "rail", type: "line", source: S, "source-layer": "transportation",
+        filter: ["==", ["get", "class"], "rail"], minzoom: 11,
+        paint: { "line-color": "#2a5f72", "line-width": 1.1,
+                 "line-dasharray": [3, 2] } },
+
+      /* buildings — flat at low zoom, extruded when tilted in */
+      { id: "building", type: "fill", source: S, "source-layer": "building",
+        minzoom: 13, maxzoom: 15,
+        paint: { "fill-color": "#071e29", "fill-opacity": 0.75,
+                 "fill-outline-color": "rgba(0,229,255,0.16)" } },
+      { id: "building-3d", type: "fill-extrusion", source: S, "source-layer": "building",
+        minzoom: 15,
+        paint: {
+          "fill-extrusion-color": ["interpolate", ["linear"],
+            ["coalesce", ["get", "render_height"], 8],
+            0, "#06202c", 30, "#093244", 120, "#0f4d64"],
+          "fill-extrusion-height": ["coalesce", ["get", "render_height"], 8],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": 0.92,
+        } },
+
+      /* boundaries */
+      { id: "boundary", type: "line", source: S, "source-layer": "boundary",
+        filter: ["<=", ["get", "admin_level"], 4],
+        paint: { "line-color": "rgba(0,229,255,0.30)", "line-width": 1,
+                 "line-dasharray": [4, 3] } },
+
+      /* labels */
+      { id: "water-name", type: "symbol", source: S, "source-layer": "water_name",
+        layout: { "text-field": ["get", "name"], "text-font": p.font,
+                  "text-size": 11, "text-letter-spacing": 0.22 },
+        paint: { "text-color": "#3f92a8", "text-halo-color": "#020a10",
+                 "text-halo-width": 1.2 } },
+      { id: "road-name", type: "symbol", source: S, "source-layer": "transportation_name",
+        minzoom: 14,
+        layout: { "text-field": ["get", "name"], "text-font": p.font,
+                  "text-size": 10.5, "symbol-placement": "line",
+                  "text-letter-spacing": 0.14 },
+        paint: { "text-color": "#5d9db0", "text-halo-color": "#020a10",
+                 "text-halo-width": 1.3 } },
+      { id: "place-minor", type: "symbol", source: S, "source-layer": "place",
+        filter: ["match", ["get", "class"],
+          ["suburb", "neighbourhood", "village", "hamlet"], true, false],
+        minzoom: 11,
+        layout: { "text-field": ["get", "name"], "text-font": p.font,
+                  "text-size": 11, "text-letter-spacing": 0.24,
+                  "text-transform": "uppercase" },
+        paint: { "text-color": "#7adfef", "text-halo-color": "#020a10",
+                 "text-halo-width": 1.4, "text-opacity": 0.75 } },
+      { id: "place-major", type: "symbol", source: S, "source-layer": "place",
+        filter: ["match", ["get", "class"],
+          ["city", "town", "country", "state"], true, false],
+        layout: { "text-field": ["get", "name"], "text-font": p.fontBold,
+                  "text-letter-spacing": 0.32, "text-transform": "uppercase",
+                  "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11, 10, 16] },
+        paint: { "text-color": "#a9ecf7", "text-halo-color": "#020a10",
+                 "text-halo-width": 1.6 } },
+    ],
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   3. ORB CHOREOGRAPHY — the whole reason this window exists.
+      The main HUD's reactor flies off-screen toward the lower right;
+      this window catches it at centre-screen, then walks it down to
+      the bottom-right corner while the map materialises underneath.
+   ═══════════════════════════════════════════════════════════════ */
+const ORB_BOX   = 360;          // #orb-wrap is 360×360 px
+const CORNER_PAD = 96;          // distance of the parked orb from the corner
+const PARK_SCALE = 0.26;
+
+const easeInOutCubic = (t) => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t + 2, 3) / 2;
+const easeOutBack    = (t) => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2);
+
+function placeOrb(cx, cy, scale) {
+  $("orb-wrap").style.transform =
+    `translate3d(${cx - ORB_BOX / 2}px, ${cy - ORB_BOX / 2}px, 0) scale(${scale})`;
+}
+
+function buildOrbGeometry() {
+  const ticks = $("o-ticks"), segs = $("o-segs"), coils = $("o-coils");
+  const ns = "http://www.w3.org/2000/svg";
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2, long = i % 6 === 0;
+    const r1 = 400, r2 = long ? 430 : 416;
+    const l = document.createElementNS(ns, "line");
+    l.setAttribute("x1", 500 + Math.cos(a) * r1); l.setAttribute("y1", 500 + Math.sin(a) * r1);
+    l.setAttribute("x2", 500 + Math.cos(a) * r2); l.setAttribute("y2", 500 + Math.sin(a) * r2);
+    l.setAttribute("stroke", long ? "#00e5ff" : "rgba(0,229,255,0.35)");
+    l.setAttribute("stroke-width", long ? 2.5 : 1.2);
+    ticks.appendChild(l);
+  }
+  for (let i = 0; i < 6; i++) {
+    const start = i * 60 + 6, end = start + 42;
+    const p = document.createElementNS(ns, "path");
+    const pt = (deg, r) => [500 + Math.cos(deg * Math.PI / 180) * r,
+                            500 + Math.sin(deg * Math.PI / 180) * r];
+    const [x1, y1] = pt(start, 340), [x2, y2] = pt(end, 340);
+    p.setAttribute("d", `M ${x1} ${y1} A 340 340 0 0 1 ${x2} ${y2}`);
+    p.setAttribute("fill", "none");
+    p.setAttribute("stroke", "rgba(0,229,255,0.55)");
+    p.setAttribute("stroke-width", 12);
+    segs.appendChild(p);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const c = document.createElementNS(ns, "circle");
+    c.setAttribute("cx", 500 + Math.cos(a) * 118);
+    c.setAttribute("cy", 500 + Math.sin(a) * 118);
+    c.setAttribute("r", 13);
+    c.setAttribute("fill", "#0b3d4d");
+    c.setAttribute("stroke", "#00e5ff");
+    c.setAttribute("stroke-width", 2);
+    coils.appendChild(c);
+  }
+}
+
+function cornerPos() {
+  return [innerWidth - CORNER_PAD, innerHeight - CORNER_PAD];
+}
+
+/** Phase 1+2: catch the orb at centre, hold, then carry it to the corner. */
+function runOrbEntrance() {
+  const wrap = $("orb-wrap");
+  const cx0 = innerWidth / 2, cy0 = innerHeight / 2;
+  placeOrb(cx0, cy0, 0.62);
+  requestAnimationFrame(() => {
+    wrap.classList.add("lit");
+    // materialise at centre with a slight overshoot
+    animate(650, (t) => placeOrb(cx0, cy0, 0.62 + (1 - 0.62) * easeOutBack(t)));
+    setTimeout(() => $("orb-tag").classList.add("on"), 250);
+  });
+
+  // hold ~450 ms at centre, then travel to the corner
+  setTimeout(() => {
+    $("orb-tag").classList.remove("on");
+    const [tx, ty] = cornerPos();
+    animate(1250, (t) => {
+      const e = easeInOutCubic(t);
+      // a gentle arc rather than a straight line — reads as flight, not a slide
+      const x = cx0 + (tx - cx0) * e;
+      const y = cy0 + (ty - cy0) * e - Math.sin(Math.PI * e) * 70;
+      placeOrb(x, y, 1 + (PARK_SCALE - 1) * e);
+    }, () => {
+      wrap.classList.add("parked");
+      window._orbParked = true;
+    });
+  }, 1150);
+
+  // the map surfaces while the orb is still in flight
+  setTimeout(revealMap, 1500);
+}
+
+function animate(ms, step, done) {
+  const t0 = performance.now();
+  (function frame(now) {
+    const t = Math.min(1, (now - t0) / ms);
+    step(t);
+    if (t < 1) requestAnimationFrame(frame);
+    else if (done) done();
+  })(t0);
+}
+
+function revealMap() {
+  $("map").classList.add("live");
+  $("veil").classList.add("on");
+  $("mhead").classList.add("on");
+  setTimeout(() => $("readout").classList.add("on"), 260);
+  runSweep();
+}
+
+function runSweep() {
+  const s = $("sweep");
+  s.classList.remove("run");
+  void s.offsetWidth;              // restart the animation
+  s.classList.add("run");
+}
+
+function pingOrb() {
+  const w = $("orb-wrap");
+  w.classList.remove("ping");
+  void w.offsetWidth;
+  w.classList.add("ping");
+}
+
+addEventListener("resize", () => {
+  if (window._orbParked) placeOrb(...cornerPos(), PARK_SCALE);
+});
+
+/* ═══════════════════════════════════════════════════════════════
+   4. MAP BOOT (with automatic provider failover)
+   ═══════════════════════════════════════════════════════════════ */
+let map = null, providerIndex = 0, mapReady = false, failoverTimer = null;
+let markers = [], idleSpin = true, pendingPayload = null;
+
+function bootMap(index) {
+  providerIndex = index;
+  const p = PROVIDERS[index];
+  if (map) { try { map.remove(); } catch (e) {} }
+  mapReady = false;
+
+  map = new maplibregl.Map({
+    container: "map",
+    style: jarvisStyle(p),
+    center: [10, 25],
+    zoom: 1.25,
+    pitch: 0,
+    attributionControl: { compact: true },
+    dragRotate: true,
+    maxPitch: 75,
+  });
+
+  // MapLibre 5 renders a real globe and dissolves into mercator as you
+  // dive in — that's the shot. Older builds simply ignore this.
+  try { map.setProjection({ type: "globe" }); } catch (e) {}
+
+  // style.load fires as soon as the style + source metadata are in, without
+  // waiting for every tile — the camera can start flying that much sooner.
+  map.on("style.load", () => {
+    mapReady = true;
+    clearTimeout(failoverTimer);
+    setStatus(`LINK ESTABLISHED · ${p.id.toUpperCase()}`);
+    $("ro-src").textContent = p.id.toUpperCase();
+    if (pendingPayload) { applyPayload(pendingPayload); pendingPayload = null; }
+    else startIdleSpin();
+  });
+
+  map.on("error", (e) => {
+    const msg = String(e?.error?.message || "");
+    if (!mapReady && index + 1 < PROVIDERS.length) {
+      console.warn("tile provider failed, falling back:", msg);
+      bootMap(index + 1);
+    }
+  });
+
+  map.on("move", updateReadout);
+
+  // If the provider simply never answers, fail over. Skipped while the
+  // window is hidden — MapLibre's loader is driven by requestAnimationFrame,
+  // which browsers freeze in background windows, and that is not a fault.
+  clearTimeout(failoverTimer);
+  failoverTimer = setTimeout(() => {
+    if (mapReady || document.visibilityState !== "visible") return;
+    if (index + 1 < PROVIDERS.length) bootMap(index + 1);
+    else setStatus("TILE LINK DEGRADED — RETRYING");
+  }, 9000);
+}
+
+/** Slow globe rotation while we wait for a target. */
+function startIdleSpin() {
+  idleSpin = true;
+  (function spin() {
+    if (!idleSpin || !map) return;
+    const c = map.getCenter();
+    map.easeTo({ center: [c.lng + 8, c.lat], duration: 1800, easing: (t) => t });
+    setTimeout(spin, 1800);
+  })();
+}
+function stopIdleSpin() { idleSpin = false; }
+
+function setStatus(text) { $("status").textContent = text; }
+
+function updateReadout() {
+  if (!map) return;
+  const c = map.getCenter();
+  $("ro-coord").textContent = `${c.lat.toFixed(4)}, ${c.lng.toFixed(4)}`;
+  $("ro-zoom").textContent  = map.getZoom().toFixed(1);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   5. PAYLOAD → CAMERA + MARKERS
+   ═══════════════════════════════════════════════════════════════ */
+function applyPayload(data) {
+  if (!data || data.status === "pending") {
+    setStatus("AWAITING TARGET DATA…");
+    return;
+  }
+  if (data.error) {
+    showError(data.data || "MAP LOOKUP FAILED");
+    return;
+  }
+  if (!mapReady) { pendingPayload = data; return; }
+
+  stopIdleSpin();
+  pingOrb();
+  clearMarkers();
+
+  const places = Array.isArray(data.places) && data.places.length
+    ? data.places
+    : (data.lat != null ? [{ name: data.name, address: data.address,
+                             lat: data.lat, lng: data.lng }] : []);
+  if (!places.length) { showError("NO COORDINATES IN RESULT"); return; }
+
+  $("ro-name").textContent = (data.name || places[0].name || "—").toUpperCase();
+  setStatus(`${(data.action || "search").toUpperCase()} · ${places.length} RESULT${places.length > 1 ? "S" : ""}`);
+
+  renderRail(places);
+  drawRoute(data.route);
+
+  const zoom = Number(data.zoom) || 14;
+  const target = [Number(data.lng), Number(data.lat)];
+
+  map.flyTo({
+    center: target,
+    zoom: data.route ? Math.max(zoom - 0.4, 4) : zoom,
+    pitch: zoom >= 13 ? 55 : 25,
+    bearing: -18,
+    curve: 1.55,
+    speed: 0.55,
+    essential: true,
+  });
+
+  // markers land as the camera settles, one after another
+  map.once("moveend", () => {
+    runSweep();
+    places.forEach((p, i) => setTimeout(() => addMarker(p, i), i * 130));
+    if (data.route) fitRoute(data.route);
+  });
+  // safety net if moveend never fires (user grabs the map mid-flight)
+  setTimeout(() => {
+    if (!markers.length) places.forEach((p, i) => setTimeout(() => addMarker(p, i), i * 130));
+  }, 4200);
+}
+
+function addMarker(place, i) {
+  if (!map || place.lat == null) return;
+  const el = document.createElement("div");
+  el.className = "mk" + (place.label === "ORIGIN" ? " origin"
+                      : place.label === "DESTINATION" ? " dest" : "");
+  const sub = place.distance_m != null ? `${place.distance_m} M`
+            : (place.category || place.label || "LOCATION");
+  el.innerHTML =
+    `<div class="ring"></div><div class="ring d2"></div><div class="ring d3"></div>
+     <div class="core"></div>
+     <div class="chip"><b>${escapeHtml(place.name || "UNKNOWN")}</b><small>${escapeHtml(String(sub).toUpperCase())}</small></div>`;
+  const m = new maplibregl.Marker({ element: el, anchor: "center" })
+    .setLngLat([Number(place.lng), Number(place.lat)])
+    .addTo(map);
+  markers.push(m);
+}
+
+function clearMarkers() {
+  markers.forEach((m) => m.remove());
+  markers = [];
+}
+
+function renderRail(places) {
+  const rail = $("rail");
+  rail.innerHTML = "";
+  places.forEach((p, i) => {
+    const d = document.createElement("div");
+    d.className = "hit";
+    d.style.animationDelay = `${i * 60}ms`;
+    d.innerHTML = `<span class="idx">${String(i + 1).padStart(2, "0")}</span>
+                   <b>${escapeHtml(p.name || "UNKNOWN")}</b>
+                   <small>${escapeHtml(p.address || p.category || "")}</small>`;
+    d.onclick = () => {
+      document.querySelectorAll(".hit").forEach((x) => x.classList.remove("active"));
+      d.classList.add("active");
+      stopIdleSpin();
+      map.flyTo({ center: [Number(p.lng), Number(p.lat)], zoom: 16.5,
+                  pitch: 60, bearing: -18, curve: 1.4, speed: 0.7, essential: true });
+      $("ro-name").textContent = (p.name || "—").toUpperCase();
+    };
+    rail.appendChild(d);
+  });
+}
+
+/* ── route line: a wide glow under a bright animated dashed core ── */
+let dashTimer = null;
+function drawRoute(route) {
+  if (dashTimer) { clearInterval(dashTimer); dashTimer = null; }
+  ["route-core", "route-glow"].forEach((id) => {
+    if (map.getLayer(id)) map.removeLayer(id);
+  });
+  if (map.getSource("route")) map.removeSource("route");
+  if (!route || !route.coordinates) return;
+
+  map.addSource("route", {
+    type: "geojson",
+    data: { type: "Feature", properties: {},
+            geometry: { type: "LineString", coordinates: route.coordinates } },
+  });
+  map.addLayer({
+    id: "route-glow", type: "line", source: "route",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#00e5ff", "line-width": 13,
+             "line-opacity": 0.18, "line-blur": 8 },
+  });
+  map.addLayer({
+    id: "route-core", type: "line", source: "route",
+    layout: { "line-cap": "butt", "line-join": "round" },
+    paint: { "line-color": "#9df2ff", "line-width": 3.2, "line-dasharray": [0, 4, 3] },
+  });
+
+  // marching-ants flow along the route
+  const seq = [[0,4,3],[0.5,4,2.5],[1,4,2],[1.5,4,1.5],[2,4,1],[2.5,4,0.5],
+               [3,4,0],[0,0.5,3,3.5],[0,1,3,3],[0,1.5,3,2.5],[0,2,3,2],
+               [0,2.5,3,1.5],[0,3,3,1],[0,3.5,3,0.5]];
+  let step = 0;
+  dashTimer = setInterval(() => {
+    step = (step + 1) % seq.length;
+    if (map.getLayer("route-core")) {
+      map.setPaintProperty("route-core", "line-dasharray", seq[step]);
+    }
+  }, 70);
+
+  $("ro-name").textContent = `${route.distance_km} KM · ${route.eta}`.toUpperCase();
+}
+
+function fitRoute(route) {
+  const coords = route.coordinates;
+  if (!coords || !coords.length) return;
+  const b = coords.reduce((acc, c) => acc.extend(c),
+    new maplibregl.LngLatBounds(coords[0], coords[0]));
+  map.fitBounds(b, { padding: { top: 120, bottom: 120, left: 360, right: 120 },
+                     pitch: 45, bearing: -12, duration: 2200 });
+}
+
+function showError(msg) {
+  const e = $("err");
+  e.textContent = String(msg).toUpperCase();
+  e.style.display = "flex";
+  setStatus("LOOKUP FAILED");
+  setTimeout(() => { e.style.display = "none"; }, 5200);
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   6. LIVE LINK — payload on load, then live updates over /ws/chat
+   ═══════════════════════════════════════════════════════════════ */
+async function loadLastPayload() {
+  try {
+    const r = await fetch(`${API}/api/maps/last`, { cache: "no-store" });
+    applyPayload(await r.json());
+  } catch (e) { setStatus("BACKEND UNREACHABLE"); }
+}
+
+function connect() {
+  let ws;
+  try { ws = new WebSocket(`${WS}/ws/chat`); } catch (e) { return; }
+  ws.onmessage = (ev) => {
+    let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+    if (msg.type === "map_data") applyPayload(msg.payload);
+  };
+  ws.onclose = () => setTimeout(connect, 3000);
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+}
+
+/* ── in-window search, routed through the backend so the Nominatim
+     rate limit and User-Agent policy stay in one place ── */
+$("search").addEventListener("keydown", async (e) => {
+  if (e.key !== "Enter") return;
+  const q = e.target.value.trim();
+  if (!q) return;
+  setStatus(`SCANNING FOR "${q.toUpperCase()}"…`);
+  try {
+    const r = await fetch(`${API}/api/maps/search?q=${encodeURIComponent(q)}&limit=6`);
+    if (!r.ok) { showError(`NO MATCH FOR "${q}"`); return; }
+    applyPayload(await r.json());
+  } catch (err) { showError("SEARCH LINK FAILED"); }
+});
+
+let tilted = true;
+$("pitch-btn").onclick = () => {
+  tilted = !tilted;
+  $("pitch-btn").textContent = tilted ? "TILT: 3D" : "TILT: FLAT";
+  map.easeTo({ pitch: tilted ? 58 : 0, duration: 1100 });
+};
+
+$("close-btn").onclick = () => {
+  if (window.pywebview?.api?.close_self) window.pywebview.api.close_self();
+  else window.close();
+};
+
+/* clicking the parked orb re-runs the reveal flourish */
+$("orb-wrap").addEventListener("click", () => { pingOrb(); runSweep(); });
+
+/* ═══════════════════════════════════════════════════════════════
+   BOOT
+   ═══════════════════════════════════════════════════════════════ */
+buildOrbGeometry();
+runOrbEntrance();
+bootMap(0);
+loadLastPayload();
+connect();
+</script>
+</body>
+</html>

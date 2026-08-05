@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>JARVIS Cast Display</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    :root{
+      --bg:#030308;
+      --surface:rgba(255,255,255,0.03);
+      --border:rgba(255,255,255,0.06);
+      --primary:#4a90e2;
+      --accent:#00ffcc;
+      --text:#ffffff;
+      --muted:#6b7394;
+      --glow-primary:rgba(74,144,226,0.25);
+      --glow-accent:rgba(0,255,204,0.2);
+    }
+    html,body{
+      height:100%;width:100%;overflow:hidden;
+      font-family:'Inter',sans-serif;
+      background:var(--bg);color:var(--text);
+    }
+
+    /* ── Animated background ── */
+    .bg-mesh{
+      position:fixed;inset:0;z-index:0;pointer-events:none;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 30%,rgba(74,144,226,0.06) 0%,transparent 70%),
+        radial-gradient(ellipse 50% 50% at 80% 70%,rgba(0,255,204,0.04) 0%,transparent 70%),
+        radial-gradient(ellipse 80% 60% at 50% 50%,rgba(155,89,182,0.03) 0%,transparent 70%);
+    }
+    .grid-overlay{
+      position:fixed;inset:0;z-index:0;pointer-events:none;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.015) 1px,transparent 1px),
+        linear-gradient(90deg,rgba(255,255,255,0.015) 1px,transparent 1px);
+      background-size:80px 80px;
+    }
+
+    /* ── Particle orbs ── */
+    .orb{position:fixed;border-radius:50%;filter:blur(60px);z-index:0;pointer-events:none;animation:orbFloat 12s ease-in-out infinite}
+    .orb-1{width:400px;height:400px;background:rgba(74,144,226,0.08);top:-10%;left:10%;animation-delay:0s}
+    .orb-2{width:300px;height:300px;background:rgba(0,255,204,0.06);bottom:10%;right:5%;animation-delay:-4s}
+    .orb-3{width:250px;height:250px;background:rgba(155,89,182,0.05);top:50%;left:60%;animation-delay:-8s}
+    @keyframes orbFloat{
+      0%,100%{transform:translate(0,0) scale(1)}
+      33%{transform:translate(30px,-20px) scale(1.05)}
+      66%{transform:translate(-20px,30px) scale(0.95)}
+    }
+
+    /* ── Layout ── */
+    .container{
+      position:relative;z-index:1;
+      display:flex;flex-direction:column;
+      height:100vh;padding:40px 60px;
+    }
+
+    /* ── Header ── */
+    .header{
+      display:flex;align-items:center;justify-content:space-between;
+      padding-bottom:24px;border-bottom:1px solid var(--border);
+      flex-shrink:0;
+    }
+    .logo{display:flex;align-items:center;gap:16px}
+    .logo-icon{
+      width:48px;height:48px;border-radius:14px;
+      background:linear-gradient(135deg,var(--primary),var(--accent));
+      display:flex;align-items:center;justify-content:center;
+      box-shadow:0 0 30px var(--glow-primary);
+      animation:logoPulse 3s ease-in-out infinite;
+    }
+    @keyframes logoPulse{
+      0%,100%{box-shadow:0 0 20px var(--glow-primary)}
+      50%{box-shadow:0 0 40px var(--glow-primary),0 0 60px var(--glow-accent)}
+    }
+    .logo-icon svg{width:28px;height:28px;fill:white}
+    .logo-text{font-size:28px;font-weight:700;letter-spacing:4px}
+    .logo-text span{
+      background:linear-gradient(90deg,var(--primary),var(--accent));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    }
+    .logo-sub{font-size:13px;color:var(--muted);letter-spacing:2px;margin-top:2px}
+
+    .status-area{display:flex;align-items:center;gap:24px}
+    .status-badge{
+      display:flex;align-items:center;gap:8px;
+      padding:8px 20px;border-radius:100px;
+      background:rgba(0,255,204,0.08);border:1px solid rgba(0,255,204,0.2);
+      font-size:13px;font-weight:500;color:var(--accent);
+      letter-spacing:1px;
+    }
+    .status-dot{
+      width:8px;height:8px;border-radius:50%;
+      background:var(--accent);
+      animation:dotPulse 2s infinite;
+    }
+    @keyframes dotPulse{
+      0%,100%{opacity:1;box-shadow:0 0 4px var(--accent)}
+      50%{opacity:0.5;box-shadow:0 0 12px var(--accent)}
+    }
+    .status-badge.disconnected{
+      background:rgba(239,68,68,0.1);border-color:rgba(239,68,68,0.3);color:#f87171;
+    }
+    .status-badge.disconnected .status-dot{background:#f87171;animation:none}
+    .status-badge.waiting{
+      background:rgba(251,191,36,0.1);border-color:rgba(251,191,36,0.3);color:#fbbf24;
+    }
+    .status-badge.waiting .status-dot{background:#fbbf24}
+
+    .time-display{
+      font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--muted);letter-spacing:1px;
+    }
+
+    /* ── Messages area ── */
+    .messages-area{
+      flex:1;overflow-y:auto;padding:40px 0;
+      display:flex;flex-direction:column;gap:24px;
+      scrollbar-width:none;
+    }
+    .messages-area::-webkit-scrollbar{display:none}
+
+    .msg{
+      max-width:85%;animation:msgSlide 0.5s cubic-bezier(0.16,1,0.3,1);
+      display:flex;flex-direction:column;gap:6px;
+    }
+    @keyframes msgSlide{
+      from{opacity:0;transform:translateY(20px)}
+      to{opacity:1;transform:translateY(0)}
+    }
+    .msg.user{align-self:flex-end}
+    .msg.jarvis{align-self:flex-start}
+
+    .msg-label{
+      font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;
+      color:var(--muted);padding:0 4px;
+    }
+    .msg.user .msg-label{text-align:right;color:var(--primary)}
+    .msg.jarvis .msg-label{color:var(--accent)}
+
+    .msg-bubble{
+      padding:24px 32px;border-radius:20px;
+      font-size:20px;line-height:1.7;font-weight:400;
+      backdrop-filter:blur(12px);
+    }
+    .msg.user .msg-bubble{
+      background:rgba(74,144,226,0.12);
+      border:1px solid rgba(74,144,226,0.25);
+      border-bottom-right-radius:6px;
+    }
+    .msg.jarvis .msg-bubble{
+      background:var(--surface);
+      border:1px solid var(--border);
+      border-bottom-left-radius:6px;
+    }
+
+    .msg-image{
+      max-width:600px;border-radius:16px;
+      border:1px solid var(--border);
+      box-shadow:0 10px 40px rgba(0,0,0,0.3);
+    }
+
+    /* ── Thinking indicator ── */
+    .thinking-box{
+      align-self:flex-start;max-width:70%;
+      padding:20px 28px;border-radius:16px;
+      background:rgba(74,144,226,0.05);
+      border:1px solid rgba(74,144,226,0.1);
+      font-family:'JetBrains Mono',monospace;font-size:14px;
+      color:var(--muted);line-height:1.8;
+      animation:msgSlide 0.3s ease;
+    }
+    .thinking-box .step{display:flex;align-items:center;gap:8px}
+    .thinking-box .step::before{content:'›';color:var(--primary);font-weight:bold}
+    .thinking-spinner{
+      display:flex;align-items:center;gap:10px;margin-top:10px;color:var(--primary);font-weight:500;
+    }
+    .spinner-dots{display:flex;gap:4px}
+    .spinner-dots span{
+      width:6px;height:6px;border-radius:50%;background:var(--primary);
+      animation:bounce 1.4s infinite ease-in-out;
+    }
+    .spinner-dots span:nth-child(2){animation-delay:0.16s}
+    .spinner-dots span:nth-child(3){animation-delay:0.32s}
+    @keyframes bounce{
+      0%,80%,100%{transform:scale(0.6);opacity:0.4}
+      40%{transform:scale(1);opacity:1}
+    }
+
+    /* ── Empty state ── */
+    .empty-state{
+      flex:1;display:flex;flex-direction:column;
+      align-items:center;justify-content:center;gap:20px;
+      opacity:0.6;
+    }
+    .empty-icon{
+      width:80px;height:80px;border-radius:24px;
+      background:linear-gradient(135deg,rgba(74,144,226,0.15),rgba(0,255,204,0.1));
+      border:1px solid rgba(74,144,226,0.2);
+      display:flex;align-items:center;justify-content:center;
+      animation:float 6s ease-in-out infinite;
+    }
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+    .empty-icon svg{width:36px;height:36px;stroke:var(--primary);fill:none;stroke-width:1.5}
+    .empty-title{font-size:22px;font-weight:600;color:var(--text)}
+    .empty-sub{font-size:15px;color:var(--muted);text-align:center;max-width:400px;line-height:1.6}
+
+    /* ── Footer ── */
+    .footer{
+      flex-shrink:0;padding-top:20px;border-top:1px solid var(--border);
+      display:flex;justify-content:space-between;align-items:center;
+    }
+    .footer-text{font-size:12px;color:var(--muted);letter-spacing:1px}
+    .footer-session{
+      font-family:'JetBrains Mono',monospace;font-size:12px;
+      color:var(--primary);letter-spacing:1px;
+      padding:4px 12px;border-radius:6px;
+      background:rgba(74,144,226,0.08);border:1px solid rgba(74,144,226,0.15);
+    }
+
+    /* ── Reconnect overlay ── */
+    .reconnect-overlay{
+      position:fixed;inset:0;z-index:100;
+      background:rgba(3,3,8,0.95);backdrop-filter:blur(20px);
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;
+    }
+    .reconnect-overlay.hidden{display:none}
+    .reconnect-spinner{
+      width:48px;height:48px;border:3px solid var(--border);
+      border-top-color:var(--primary);border-radius:50%;
+      animation:spin 1s linear infinite;
+    }
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .reconnect-text{font-size:18px;color:var(--muted);letter-spacing:1px}
+  </style>
+</head>
+<body>
+  <div class="bg-mesh"></div>
+  <div class="grid-overlay"></div>
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <div class="container">
+    <!-- Header -->
+    <div class="header">
+      <div class="logo">
+        <div class="logo-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        </div>
+        <div>
+          <div class="logo-text"><span>JARVIS</span> CAST</div>
+          <div class="logo-sub">REMOTE DISPLAY</div>
+        </div>
+      </div>
+      <div class="status-area">
+        <div id="statusBadge" class="status-badge waiting">
+          <div class="status-dot"></div>
+          <span id="statusText">CONNECTING</span>
+        </div>
+        <div class="time-display" id="clock"></div>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div class="messages-area" id="messagesArea">
+      <div class="empty-state" id="emptyState">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v4a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+        </div>
+        <div class="empty-title">Waiting for JARVIS</div>
+        <div class="empty-sub">This display is connected and ready. Start a conversation on your main device to see it here.</div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+      <div class="footer-text">J.A.R.V.I.S. • JUST A RATHER VERY INTELLIGENT SYSTEM</div>
+      <div class="footer-session">SESSION: {{SESSION_ID}}</div>
+    </div>
+  </div>
+
+  <!-- Reconnect overlay -->
+  <div class="reconnect-overlay hidden" id="reconnectOverlay">
+    <div class="reconnect-spinner"></div>
+    <div class="reconnect-text">Reconnecting to JARVIS...</div>
+  </div>
+
+  <script>
+    const SESSION_ID = '{{SESSION_ID}}';
+    const WS_HOST = '{{WS_HOST}}';
+    const messagesArea = document.getElementById('messagesArea');
+    const emptyState = document.getElementById('emptyState');
+    const statusBadge = document.getElementById('statusBadge');
+    const statusText = document.getElementById('statusText');
+    const reconnectOverlay = document.getElementById('reconnectOverlay');
+    const clock = document.getElementById('clock');
+
+    let thinkingEl = null;
+
+    // Clock
+    function updateClock() {
+      const now = new Date();
+      clock.textContent = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function setStatus(text, state) {
+      statusText.textContent = text;
+      statusBadge.className = 'status-badge ' + (state || '');
+    }
+
+    function hideEmpty() {
+      if (emptyState) emptyState.style.display = 'none';
+    }
+
+    function removeThinking() {
+      if (thinkingEl) { thinkingEl.remove(); thinkingEl = null; }
+    }
+
+    function addMessage(role, text) {
+      hideEmpty();
+      removeThinking();
+      const wrap = document.createElement('div');
+      wrap.className = 'msg ' + role;
+      wrap.innerHTML = `
+        <div class="msg-label">${role === 'user' ? 'YOU' : 'JARVIS'}</div>
+        <div class="msg-bubble">${escapeHtml(text)}</div>
+      `;
+      messagesArea.appendChild(wrap);
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+
+    function addImage(base64) {
+      hideEmpty();
+      removeThinking();
+      const wrap = document.createElement('div');
+      wrap.className = 'msg jarvis';
+      wrap.innerHTML = `
+        <div class="msg-label">JARVIS</div>
+        <img class="msg-image" src="data:image/png;base64,${base64}" alt="Generated"/>
+      `;
+      messagesArea.appendChild(wrap);
+      wrap.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+
+    function showThinking(step) {
+      hideEmpty();
+      if (!thinkingEl) {
+        thinkingEl = document.createElement('div');
+        thinkingEl.className = 'thinking-box';
+        thinkingEl.innerHTML = `
+          <div class="thinking-spinner">
+            <div class="spinner-dots"><span></span><span></span><span></span></div>
+            <span>Processing</span>
+          </div>
+        `;
+        messagesArea.appendChild(thinkingEl);
+      }
+      if (step) {
+        const spinner = thinkingEl.querySelector('.thinking-spinner');
+        const s = document.createElement('div');
+        s.className = 'step';
+        s.textContent = step.replace(/^[\s»›]+/, '').trim();
+        thinkingEl.insertBefore(s, spinner);
+      }
+      thinkingEl.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    // ── WebSocket connection ──
+    let ws;
+    function connect() {
+      setStatus('CONNECTING', 'waiting');
+      ws = new WebSocket(`ws://${WS_HOST}:5000/ws/cast/display/${SESSION_ID}`);
+
+      ws.onopen = () => {
+        setStatus('CONNECTED', '');
+        reconnectOverlay.classList.add('hidden');
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        switch (data.type) {
+          case 'chat_message':
+            if (data.role === 'user') addMessage('user', data.content);
+            else addMessage('jarvis', data.content);
+            break;
+          case 'think':
+            showThinking(data.content);
+            break;
+          case 'status':
+            showThinking(data.content);
+            break;
+          case 'image':
+            addImage(data.content);
+            break;
+          case 'sync_complete':
+            setStatus('SYNCED', '');
+            break;
+          case 'host_disconnected':
+            setStatus('HOST OFFLINE', 'disconnected');
+            break;
+          case 'session_ended':
+            setStatus('SESSION ENDED', 'disconnected');
+            break;
+          case 'error':
+            setStatus('ERROR', 'disconnected');
+            break;
+        }
+      };
+
+      ws.onclose = () => {
+        setStatus('DISCONNECTED', 'disconnected');
+        reconnectOverlay.classList.remove('hidden');
+        setTimeout(connect, 3000);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+    }
+
+    connect();
+  </script>
+</body>
+</html>

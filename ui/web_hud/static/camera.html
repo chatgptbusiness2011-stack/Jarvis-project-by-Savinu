@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — CAMERA HUD</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+  .sub-main { flex-direction: row; }
+  #stage {
+    position: relative; flex: 1; min-height: 0;
+    background: #000; border: 1px solid var(--panel-line);
+    overflow: hidden;
+    clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px),
+                       calc(100% - 18px) 100%, 0 100%, 0 18px);
+  }
+  #cam, #overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  #cam.mirror, #overlay.mirror { transform: scaleX(-1); }
+
+  .ov { position: absolute; pointer-events: none; z-index: 3; }
+  .corner { width: 46px; height: 46px; border: 2px solid var(--cyan); opacity: 0.9;
+            filter: drop-shadow(0 0 6px rgba(0,229,255,0.7)); }
+  .c-tl { top: 14px; left: 14px; border-right: none; border-bottom: none; }
+  .c-tr { top: 14px; right: 14px; border-left: none; border-bottom: none; }
+  .c-bl { bottom: 14px; left: 14px; border-right: none; border-top: none; }
+  .c-br { bottom: 14px; right: 14px; border-left: none; border-top: none; }
+
+  #gesture-tag {
+    top: 20px; left: 74px;
+    font-family: var(--font-mono); font-size: 13px; letter-spacing: 3px;
+    color: var(--cyan); text-shadow: 0 0 10px rgba(0,229,255,0.7);
+  }
+  #cam-ts {
+    bottom: 22px; right: 74px; font-family: var(--font-mono);
+    font-size: 11px; letter-spacing: 2px; color: var(--cyan-soft);
+  }
+  #cam-err {
+    inset: 0; display: none; align-items: center; justify-content: center;
+    color: var(--red); font-size: 13px; letter-spacing: 3px; text-align: center;
+    z-index: 5; background: rgba(0,0,0,0.6);
+  }
+
+  /* right column: controls + protocol log */
+  #side {
+    width: 250px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .ctl-btn {
+    background: rgba(0,229,255,0.07); color: var(--cyan-soft);
+    border: 1px solid var(--cyan-dim); cursor: pointer;
+    font-family: var(--font-head); font-size: 11px; letter-spacing: 2px;
+    padding: 11px 12px; text-align: left; transition: all 0.2s ease;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  .ctl-btn:hover { background: rgba(0,229,255,0.18); }
+  .ctl-btn.on {
+    color: var(--green); border-color: rgba(70,224,140,0.6);
+    background: rgba(70,224,140,0.1);
+  }
+  #plog {
+    flex: 1; min-height: 0; overflow-y: auto;
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    padding: 8px 10px; font-family: var(--font-mono); font-size: 10px;
+    line-height: 1.7; color: var(--text-dim);
+  }
+  #plog::-webkit-scrollbar { width: 4px; }
+  #plog::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+  #plog .hl { color: var(--cyan-soft); }
+
+  /* air-typing keyboard */
+  #airkb {
+    position: absolute; left: 3%; right: 3%; bottom: 3%; z-index: 4;
+    background: rgba(4, 14, 22, 0.82); border: 1px solid var(--cyan);
+    box-shadow: 0 0 30px rgba(0,229,255,0.25);
+    padding: 8px; display: none;
+  }
+  #airkb.on { display: block; }
+  #kb-buffer {
+    font-family: var(--font-mono); font-size: 14px; color: #4dffc3;
+    border: 1px solid var(--cyan-dim); background: rgba(0,0,0,0.5);
+    padding: 6px 10px; margin-bottom: 6px; white-space: nowrap; overflow: hidden;
+  }
+  .kb-row { display: flex; gap: 4px; margin-bottom: 4px; }
+  .kb-key {
+    flex: 1; padding: 10px 0; text-align: center;
+    background: rgba(20, 32, 46, 0.9); border: 1px solid rgba(0,160,220,0.5);
+    color: var(--text); font-family: var(--font-mono); font-size: 13px;
+    user-select: none;
+  }
+  .kb-key.hover { background: var(--cyan); color: #012; border-color: #bdf6ff;
+                  box-shadow: 0 0 14px rgba(0,229,255,0.8); }
+  .kb-key.flash { background: var(--green); color: #012; }
+  .kb-key.lit::after { content: "●"; color: var(--green); font-size: 8px; margin-left: 4px; }
+
+  #finger-dot {
+    position: absolute; width: 22px; height: 22px; z-index: 6;
+    border: 2px solid #0ff; border-radius: 50%; pointer-events: none;
+    box-shadow: 0 0 12px rgba(0,229,255,0.9); display: none;
+    transform: translate(-50%, -50%);
+  }
+
+  /* ── light writing ── */
+  #ink, #fx {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; pointer-events: none; z-index: 2;
+  }
+  #ink.mirror, #fx.mirror { transform: scaleX(-1); }
+  #lw-hint {
+    top: 20px; right: 74px; z-index: 4;
+    font-family: var(--font-mono); font-size: 12px; letter-spacing: 3px;
+    color: var(--amber); text-shadow: 0 0 12px rgba(255,180,84,0.8);
+    display: none;
+  }
+  .lw-only { display: none !important; }
+  body.lw .lw-only { display: block !important; }
+
+  #lw-result {
+    position: absolute; inset: 0; z-index: 8; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(2, 8, 14, 0.82); backdrop-filter: blur(4px);
+  }
+  #lw-result.on { display: flex; }
+  #lw-card {
+    width: min(72%, 620px); max-height: 92%; overflow-y: auto;
+    border: 1px solid var(--cyan); background: rgba(4, 16, 24, 0.96);
+    padding: 16px; box-shadow: 0 0 44px rgba(0,229,255,0.28);
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px),
+                       calc(100% - 14px) 100%, 0 100%, 0 14px);
+    animation: lw-reveal 0.45s ease-out;
+  }
+  @keyframes lw-reveal {
+    from { transform: translateY(22px); opacity: 0; }
+    to   { transform: none; opacity: 1; }
+  }
+  #lw-card h2 { font-family: var(--font-head); font-size: 12px;
+                letter-spacing: 4px; color: var(--cyan); margin-bottom: 4px; }
+  #lw-subject { font-family: var(--font-display); font-size: 18px;
+                letter-spacing: 2px; color: var(--amber);
+                text-shadow: 0 0 14px rgba(255,180,84,0.6);
+                margin-bottom: 10px; text-transform: uppercase; }
+  #lw-img { width: 100%; display: block; border: 1px solid var(--panel-line); }
+  #lw-prompt { font-family: var(--font-mono); font-size: 9px;
+               color: var(--text-dim); line-height: 1.5; margin-top: 8px;
+               max-height: 54px; overflow-y: auto; }
+  #lw-close { margin-top: 10px; width: 100%; }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">◉</span>
+    <h1>CAMERA HUD</h1>
+    <span class="sh-status" id="status">LOADING NEURAL NET…</span>
+    <span class="sh-status" id="fps"></span>
+  </header>
+
+  <main class="sub-main">
+    <div id="stage">
+      <video id="cam" class="mirror" autoplay playsinline muted></video>
+      <canvas id="overlay" class="mirror"></canvas>
+      <canvas id="ink" class="mirror"></canvas>
+      <canvas id="fx" class="mirror"></canvas>
+      <div class="ov corner c-tl"></div><div class="ov corner c-tr"></div>
+      <div class="ov corner c-bl"></div><div class="ov corner c-br"></div>
+      <div class="ov" id="gesture-tag">—</div>
+      <div class="ov" id="lw-hint"></div>
+      <div class="ov" id="cam-ts"></div>
+      <div class="ov" id="cam-err">⚠ OPTICS OFFLINE<br><br>CAMERA PERMISSION DENIED OR DEVICE BUSY</div>
+      <div id="finger-dot"></div>
+      <div id="lw-result">
+        <div id="lw-card">
+          <h2>◈ LIGHT FORGE — RENDER COMPLETE</h2>
+          <div id="lw-subject"></div>
+          <img id="lw-img" alt="rendered sketch">
+          <div id="lw-prompt"></div>
+          <button id="lw-close" class="ctl-btn">✕ DISMISS</button>
+        </div>
+      </div>
+    </div>
+
+    <aside id="side">
+      <button id="b-cursor" class="ctl-btn">◎ CURSOR CONTROL: OFF</button>
+      <button id="b-eyes"   class="ctl-btn">👁 EYE CONTROL: OFF</button>
+      <button id="b-air"    class="ctl-btn">⌨ AIR TYPING: OFF</button>
+      <button id="b-light"  class="ctl-btn">✎ LIGHT WRITING: OFF</button>
+      <button id="b-forge"  class="ctl-btn lw-only">⚡ FORGE IMAGE</button>
+      <button id="b-undo"   class="ctl-btn lw-only">⌫ UNDO STROKE</button>
+      <button id="b-clearink" class="ctl-btn lw-only">✕ CLEAR CANVAS</button>
+      <button id="b-mirror" class="ctl-btn on">⇋ MIRROR VIEW: ON</button>
+      <button id="b-snap"   class="ctl-btn">◉ SNAPSHOT</button>
+      <div id="plog"></div>
+      <div style="font-size:9px;letter-spacing:1px;color:var(--text-dim);line-height:1.8">
+        ✊ FIST — GRAB WINDOW · 🖐 PALM — DROP<br>
+        🤏 INDEX PINCH — LEFT CLICK<br>
+        🤙 PINKY PINCH — RIGHT CLICK<br>
+        ✌ TWO UP — SCROLL<br>
+        🤟 ROCK SIGN — AIR TYPE ON/OFF<br>
+        ✎ LIGHT MODE: ☝ DRAW · ✊ HOLD — CLEAR<br>
+        &nbsp;&nbsp;&nbsp;🤙 HOLD — FORGE SKETCH → IMAGE<br>
+        <span style="color:var(--cyan-soft)">👁 EYE MODE:</span> GAZE — MOVE CURSOR<br>
+        &nbsp;&nbsp;&nbsp;😉 L-WINK — CLICK · ×2 — DBL CLICK<br>
+        &nbsp;&nbsp;&nbsp;😑 L-EYE HOLD — DRAG · 😉 R-WINK — R-CLICK<br>
+        &nbsp;&nbsp;&nbsp;👄 MOUTH OPEN + LOOK ↕ — SCROLL<br>
+        &nbsp;&nbsp;&nbsp;😌 BOTH SHUT — AIR TYPE ON/OFF<br>
+        &nbsp;&nbsp;&nbsp;🤨 BROWS UP — GRAB/DROP WINDOW
+      </div>
+    </aside>
+  </main>
+
+<script type="module">
+import { HandLandmarker, FaceLandmarker, FilesetResolver } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $ = (id) => document.getElementById(id);
+const log = (t, hl = false) => {
+  const d = document.createElement("div");
+  if (hl) d.className = "hl";
+  d.textContent = "» " + t;
+  $("plog").appendChild(d);
+  while ($("plog").childElementCount > 60) $("plog").firstChild.remove();
+  $("plog").scrollTop = 1e9;
+};
+
+/* ── state ── */
+let mirror = true, cursorActive = false, airActive = false;
+let ws = null, air = null, lm = null, stream = null;
+let emaX = null, emaY = null;
+let isClicking = false, isRightClicking = false, grabbed = false;
+let clickStartX = null, clickStartY = null, lastScrollY = null;
+let airToggleCooldown = 0;
+const SCREEN_W = screen.width * (devicePixelRatio || 1);
+const SCREEN_H = screen.height * (devicePixelRatio || 1);
+
+/* ── websocket to the OS-control endpoint ── */
+function connectWS() {
+  ws = new WebSocket(`ws://${location.hostname}:5000/ws/cursor`);
+  ws.onopen = () => { $("status").textContent = "CONTROL LINK SECURE"; log("uplink /ws/cursor secure", true); };
+  ws.onclose = () => { $("status").textContent = "LINK LOST — RETRYING"; setTimeout(connectWS, 2500); };
+  ws.onerror = () => ws.close();
+}
+const send = (o) => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(o)); };
+function connectAir() {
+  air = new WebSocket(`ws://${location.hostname}:5000/ws/air`);
+  air.onclose = () => setTimeout(connectAir, 2500);
+  air.onerror = () => air.close();
+}
+const sendAir = (o) => { if (air?.readyState === WebSocket.OPEN) air.send(JSON.stringify(o)); };
+
+/* ── camera ── */
+async function startCam() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+    });
+    $("cam").srcObject = stream;
+    await $("cam").play();
+    $("cam-err").style.display = "none";
+  } catch {
+    $("cam-err").style.display = "flex";
+    $("status").textContent = "OPTICS FAILED";
+  }
+}
+
+/* ── hand landmarker ── */
+async function loadModel() {
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const localModel = `${location.protocol}//${location.hostname}:5000/models/hand_landmarker.task`;
+  const fallback = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+  let modelPath = localModel;
+  try { const r = await fetch(localModel, { method: "HEAD" }); if (!r.ok) modelPath = fallback; }
+  catch { modelPath = fallback; }
+  lm = await HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: modelPath, delegate: "GPU" },
+    runningMode: "VIDEO", numHands: 1,
+  });
+  log("hand landmarker online", true);
+  $("status").textContent = "TRACKING READY";
+}
+
+/* ── gesture detection — 1:1 port of the original camera_hud.py rules ── */
+function detectGesture(h) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const up = [
+    h[4].y < h[3].y,           // thumb
+    h[8].y < h[5].y,           // index
+    h[12].y < h[9].y,          // middle
+    h[16].y < h[13].y,         // ring
+    h[20].y < h[17].y,         // pinky
+  ];
+  const threshold = (isClicking || isRightClicking) ? 0.07 : 0.04; // hysteresis
+  if (!up[1] && !up[2] && !up[3] && !up[4]) return "GRAB";          // fist
+  if (d(h[4], h[8]) < threshold) return "INDEX_PINCH";              // left click
+  if (d(h[4], h[20]) < threshold) return "PINKY_PINCH";             // right click
+  // ROCK / horns 🤟 — index + pinky up, middle + ring down: easy AIR-TYPE toggle
+  if (up[1] && up[4] && !up[2] && !up[3]) return "ROCK";
+  if (up[1] && up[2] && up[3] && !up[0] && !up[4]) return "THREE_FINGERS_UP";
+  if (up[1] && up[2] && !up[3] && !up[4]) return "SCROLL";
+  if (up[1] && !up[2] && !up[3] && !up[4] && !up[0]) return "POINT";
+  if (up[1] && up[2] && up[3] && up[4]) return up[0] ? "DROP" : "WAVE";
+  return null;
+}
+
+/* ── air typing ── the keyboard itself lives in a separate overlay window
+   (keyboard.html); here we just detect the toggle and relay finger data. ── */
+let airToggleCooldownUnused = 0;
+
+function airProcess(h, gesture) {
+  // Relay the index-finger position + pinch to the floating keyboard overlay,
+  // which lives on whatever screen the user is working on. The overlay does the
+  // hover/press mapping and injects keystrokes into the focused app.
+  const nx = mirror ? 1 - h[8].x : h[8].x;
+  sendAir({ type: "finger", nx: nx, ny: h[8].y, pinch: gesture === "INDEX_PINCH" });
+  // small on-camera indicator so the user sees tracking is live
+  const stage = $("stage").getBoundingClientRect();
+  const dot = $("finger-dot");
+  dot.style.display = "block";
+  dot.style.left = (nx * stage.width) + "px";
+  dot.style.top = (h[8].y * stage.height) + "px";
+}
+
+function setAir(on) {
+  airActive = on;
+  $("b-air").classList.toggle("on", on);
+  $("b-air").textContent = `⌨ AIR TYPING: ${on ? "ON" : "OFF"}`;
+  $("finger-dot").style.display = "none";
+  if (window.pywebview?.api) {
+    if (on) window.pywebview.api.open_keyboard();
+    else window.pywebview.api.close_keyboard();
+  } else {
+    log("air keyboard needs the desktop app (pywebview)", true);
+  }
+  log("air typing " + (on ? "ACTIVATED — keyboard on your screen" : "CLOSED"), true);
+}
+
+/* ── LIGHT WRITING — draw in the air, forge the sketch into an image ──
+   ☝ POINT scribes a glowing ember trail · ✊ hold clears the canvas ·
+   🤙 hold sends the sketch to vision recognition + the image-gen skill. */
+let lightActive = false, lwBusy = false;
+let strokes = [], curStroke = [];
+let embers = [], penX = null, penY = null;
+let fistHold = 0, pinkyHold = 0, penGrace = 0, lwLastT = performance.now();
+const inkCtx = $("ink").getContext("2d");
+const fxCtx = $("fx").getContext("2d");
+const EMBER_CAP = 480;
+
+function setLight(on) {
+  lightActive = on;
+  if (on && airActive) setAir(false);
+  if (on && eyeActive) setEyes(false);   // light writing is hand-driven
+  document.body.classList.toggle("lw", on);
+  $("b-light").classList.toggle("on", on);
+  $("b-light").textContent = `✎ LIGHT WRITING: ${on ? "ON" : "OFF"}`;
+  $("lw-hint").style.display = on ? "block" : "none";
+  $("lw-hint").textContent = "RAISE ☝ INDEX TO DRAW";
+  if (!on) {
+    lwPenUp();
+    strokes = []; embers = [];
+    fistHold = pinkyHold = 0;
+    inkCtx.clearRect(0, 0, $("ink").width, $("ink").height);
+    fxCtx.clearRect(0, 0, $("fx").width, $("fx").height);
+    $("lw-result").classList.remove("on");
+  }
+  log("light writing " + (on ? "ENGAGED — your index finger is the pen" : "DISENGAGED"), true);
+}
+
+function lwPenUp() {
+  if (curStroke.length > 1) strokes.push(curStroke);
+  curStroke = [];
+  penX = penY = null;
+  penGrace = 0;
+}
+
+function spawnEmbers(x, y, n, dx = 0, dy = 0) {
+  for (let i = 0; i < n && embers.length < EMBER_CAP; i++) {
+    const a = Math.random() * Math.PI * 2, sp = Math.random() * 1.4;
+    embers.push({
+      x: x + (Math.random() - 0.5) * 3, y: y + (Math.random() - 0.5) * 3,
+      // embers kick out sideways and trail behind the stroke direction
+      vx: Math.cos(a) * sp - dx * (0.5 + Math.random()),
+      vy: Math.sin(a) * sp - dy * (0.5 + Math.random()),
+      life: 0, max: 40 + Math.random() * 55,
+      size: 0.8 + Math.random() * 2.2,
+    });
+  }
+}
+
+function pathThrough(g, pts) {
+  g.beginPath();
+  g.moveTo(pts[0].x, pts[0].y);
+  if (pts.length < 3) {
+    for (const p of pts) g.lineTo(p.x, p.y);
+    return;
+  }
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i].x + pts[i + 1].x) / 2, my = (pts[i].y + pts[i + 1].y) / 2;
+    g.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+  }
+  g.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+}
+
+function renderInk(t) {
+  const c = $("ink"), g = inkCtx;
+  g.clearRect(0, 0, c.width, c.height);
+  const all = curStroke.length > 1 ? [...strokes, curStroke] : strokes;
+  if (!all.length) return;
+  g.lineCap = g.lineJoin = "round";
+  g.globalCompositeOperation = "lighter";
+  all.forEach((pts, i) => {
+    if (pts.length < 2) return;
+    const flick = 0.9 + 0.1 * Math.sin(t * 0.006 + i * 1.7); // living-flame shimmer
+    g.shadowColor = "rgba(255,120,30,0.85)"; g.shadowBlur = 26;
+    g.strokeStyle = `rgba(255,120,30,${0.20 * flick})`; g.lineWidth = 15;
+    pathThrough(g, pts); g.stroke();
+    g.shadowBlur = 12;
+    g.strokeStyle = `rgba(255,190,80,${0.50 * flick})`; g.lineWidth = 6;
+    pathThrough(g, pts); g.stroke();
+    g.shadowBlur = 0;
+    g.strokeStyle = `rgba(255,246,224,${0.95 * flick})`; g.lineWidth = 2.2;
+    pathThrough(g, pts); g.stroke();
+  });
+  g.globalCompositeOperation = "source-over";
+}
+
+function renderEmbers(dt) {
+  const c = $("fx"), g = fxCtx;
+  g.clearRect(0, 0, c.width, c.height);
+  g.globalCompositeOperation = "lighter";
+  for (let i = embers.length - 1; i >= 0; i--) {
+    const e = embers[i];
+    e.life += dt;
+    if (e.life >= e.max) { embers.splice(i, 1); continue; }
+    e.x += e.vx * dt + Math.sin((e.life + e.x) * 0.15) * 0.25;
+    e.y += e.vy * dt;
+    e.vy += 0.045 * dt;              // embers sink as they cool
+    e.vx *= 0.985; e.vy *= 0.985;
+    const k = 1 - e.life / e.max;    // 1 = newborn (white-hot) → 0 = dead
+    const flick = 0.75 + Math.random() * 0.25;
+    let r, gg, b;
+    if (k > 0.66)      { r = 255; gg = 244; b = 214; }  // white-hot
+    else if (k > 0.33) { r = 255; gg = 170; b = 64;  }  // amber
+    else               { r = 224; gg = 64;  b = 32;  }  // dying red
+    g.shadowColor = `rgba(${r},${gg >> 1},0,0.9)`;
+    g.shadowBlur = 8 * k + 2;
+    g.fillStyle = `rgba(${r},${gg},${b},${(0.85 * k + 0.1) * flick})`;
+    g.beginPath();
+    g.arc(e.x, e.y, e.size * (0.5 + k * 0.7), 0, 7);
+    g.fill();
+  }
+  g.shadowBlur = 0;
+  // pen-tip corona while scribing
+  if (penX !== null) {
+    const grad = g.createRadialGradient(penX, penY, 0, penX, penY, 16);
+    grad.addColorStop(0, "rgba(255,250,235,0.95)");
+    grad.addColorStop(0.35, "rgba(255,180,80,0.55)");
+    grad.addColorStop(1, "rgba(255,120,30,0)");
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(penX, penY, 16, 0, 7); g.fill();
+  }
+  g.globalCompositeOperation = "source-over";
+}
+
+function drawHoldRing(h, frac, kind) {
+  const c = $("fx"), g = fxCtx;
+  const x = h[9].x * c.width, y = h[9].y * c.height;
+  g.lineCap = "round";
+  g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 3;
+  g.beginPath(); g.arc(x, y, 34, 0, 7); g.stroke();
+  g.strokeStyle = kind === "CLEAR" ? "rgba(255,77,94,0.95)" : "rgba(0,229,255,0.95)";
+  g.shadowColor = g.strokeStyle; g.shadowBlur = 12; g.lineWidth = 4;
+  g.beginPath();
+  g.arc(x, y, 34, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+  g.stroke();
+  g.shadowBlur = 0;
+}
+
+/* runs every rAF frame while light mode is on — even with no hand in view,
+   so the embers keep breathing */
+function lwFrame() {
+  const t = performance.now();
+  const dt = Math.min((t - lwLastT) / 16.7, 3);
+  lwLastT = t;
+  renderInk(t);
+  // ambient embers flaking off the older strokes
+  if (strokes.length && Math.random() < 0.5 && embers.length < EMBER_CAP) {
+    const s = strokes[(Math.random() * strokes.length) | 0];
+    const p = s[(Math.random() * s.length) | 0];
+    if (p) spawnEmbers(p.x, p.y, 1);
+  }
+  renderEmbers(dt);
+}
+
+/* Pen-down detector — deliberately lenient: the index finger being extended
+   is all that matters (other fingers are ignored, so a creeping middle
+   finger or tilted hand can't break the stroke). Rotation-independent:
+   compares fingertip vs knuckle distance from the wrist, normalised by
+   palm size, with hysteresis so the pen doesn't flutter at the boundary. */
+function lwIndexExtended(h, wasDown) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const palm = d(h[0], h[9]) + 1e-6;              // wrist → middle knuckle
+  const reach = (d(h[0], h[8]) - d(h[0], h[6])) / palm;  // tip past the PIP joint
+  return reach > (wasDown ? 0.08 : 0.30);
+}
+
+/* hand-dependent part of light mode, called after gesture detection */
+function lwHand(h, gesture) {
+  const c = $("ink");
+
+  fistHold  = gesture === "GRAB"        ? fistHold + 1  : 0;
+  pinkyHold = gesture === "PINKY_PINCH" ? pinkyHold + 1 : 0;
+  if (fistHold > 0 || pinkyHold > 0) {
+    lwPenUp();
+    penGrace = 0;
+    if (fistHold > 8 || pinkyHold > 8) {
+      const need = 34;
+      const kind = fistHold > 8 ? "CLEAR" : "FORGE";
+      const n = kind === "CLEAR" ? fistHold : pinkyHold;
+      drawHoldRing(h, Math.min(n / need, 1), kind);
+      $("lw-hint").textContent = kind === "CLEAR" ? "HOLD ✊ — CLEARING…" : "HOLD 🤙 — FORGING…";
+      if (n >= need) {
+        if (kind === "CLEAR") lwClear(); else lwForge();
+        fistHold = pinkyHold = -45;   // refractory so it doesn't retrigger
+      }
+    }
+    return;
+  }
+
+  const wasDown = penX !== null;
+  if (lwIndexExtended(h, wasDown)) {
+    penGrace = 7;
+    const tx = h[8].x * c.width, ty = h[8].y * c.height;
+    if (!wasDown) {
+      penX = tx; penY = ty;
+      if (!curStroke.length) curStroke = [{ x: tx, y: ty }];
+    } else {
+      // adaptive smoothing: steady hand = silky line, fast hand = no lag
+      const speed = Math.hypot(tx - penX, ty - penY);
+      const a = Math.min(0.35 + speed * 0.03, 0.9);
+      penX += (tx - penX) * a;
+      penY += (ty - penY) * a;
+    }
+    const last = curStroke[curStroke.length - 1];
+    const dx = penX - last.x, dy = penY - last.y, d = Math.hypot(dx, dy);
+    if (d > 2.5) {
+      curStroke.push({ x: penX, y: penY });
+      spawnEmbers(penX, penY, Math.min(2 + d * 0.25, 7), dx / d, dy / d);
+    }
+    $("lw-hint").textContent = "SCRIBING…";
+  } else if (penGrace > 0 && curStroke.length) {
+    penGrace--;   // one-off tracking flicker — keep the stroke alive
+  } else {
+    lwPenUp();
+    $("lw-hint").textContent = lwBusy ? "ANALYZING SKETCH…"
+      : (strokes.length ? "☝ DRAW · ✊ HOLD CLEAR · 🤙 HOLD FORGE" : "RAISE ☝ INDEX TO DRAW");
+  }
+}
+
+function lwClear() {
+  for (const s of strokes)
+    for (let i = 0; i < s.length; i += 3) spawnEmbers(s[i].x, s[i].y, 1);
+  strokes = []; curStroke = [];
+  penX = penY = null;
+  log("light canvas cleared", true);
+}
+
+/* flatten the strokes to a clean white-on-black PNG, cropped + centred,
+   un-mirrored so the sketch reads the way the user drew it */
+function buildSketchPNG() {
+  const c = $("ink");
+  const flip = (p) => ({ x: mirror ? c.width - p.x : p.x, y: p.y });
+  const all = strokes.filter((s) => s.length > 1).map((s) => s.map(flip));
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (const s of all) for (const p of s) {
+    minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+  }
+  const span = Math.max(maxX - minX, maxY - minY, 40) * 1.3;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const S = 768;
+  const out = document.createElement("canvas");
+  out.width = out.height = S;
+  const g = out.getContext("2d");
+  g.fillStyle = "#000"; g.fillRect(0, 0, S, S);
+  g.strokeStyle = "#fff"; g.lineWidth = Math.max(6, S * 0.014);
+  g.lineCap = g.lineJoin = "round";
+  const m = (p) => ({ x: (p.x - cx) / span * S + S / 2, y: (p.y - cy) / span * S + S / 2 });
+  for (const s of all) { pathThrough(g, s.map(m)); g.stroke(); }
+  return out.toDataURL("image/png").split(",")[1];
+}
+
+async function lwForge(hint = "") {
+  lwPenUp();
+  if (lwBusy) return;
+  if (!strokes.length) { log("nothing sketched yet — draw first"); return; }
+  lwBusy = true;
+  $("status").textContent = "ANALYZING SKETCH…";
+  log("forging sketch → recognition → image generation…", true);
+  try {
+    const png = buildSketchPNG();
+    const r = await fetch("/api/lightwriting/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: png, hint }),
+    });
+    const j = await r.json();
+    if (!j.success) throw new Error(j.error || "render failed");
+    $("lw-subject").textContent = j.subject || "UNKNOWN";
+    $("lw-img").src = "data:image/png;base64," + j.image;
+    $("lw-prompt").textContent = j.prompt || "";
+    $("lw-result").classList.add("on");
+    log("LIGHT FORGE complete: " + (j.subject || ""), true);
+  } catch (e) {
+    log("light forge failed: " + e.message);
+  }
+  $("status").textContent = "TRACKING READY";
+  lwBusy = false;
+}
+
+/* ══ EYE CONTROL — gaze cursor + facial gestures ═══════════════════════
+   JS port of core/eye_gestures.py (kept in step with the desktop Eye HUD).
+   Your eyeballs move the cursor; deliberate facial gestures mirror every
+   hand gesture:
+     GAZE — move · 😉 L-wink — click (×2 dbl) · 😑 L-eye hold — drag
+     😉 R-wink — right click · 👄 mouth open + look ↕ — scroll
+     😌 both eyes shut — air typing · 🤨 brows up — grab/drop · 😀 smile — greet
+   Reuses /ws/cursor: clicks are sent as INDEX_PINCH/PINKY_PINCH down→up
+   pairs, drag holds INDEX_PINCH, scroll/GRAB/DROP pass through unchanged. */
+let eyeActive = false, faceLm = null, faceLmLoading = false;
+
+const EYE = {
+  EAR_CLOSED: 0.18, EAR_OPEN: 0.24,   // lid hysteresis
+  WINK_ASYM: 0.07,                     // one eye must be clearly more open
+  WINK_MIN: 120, WINK_MAX: 600,        // ms — shorter = noise, longer = drag
+  DBL_WINDOW: 900,                     // ms between winks for a double click
+  BOTH_HOLD: 550, BROW_HOLD: 500, SMILE_HOLD: 400, COOLDOWN: 600,  // ms
+  BROW: 0.55, JAW: 0.35, SMILE: 0.55,  // blendshape thresholds
+};
+// person-anatomical facemesh indices (478-pt model with iris)
+const R_EYE = { iris: 468, c: [33, 133],  l1: [159, 145], l2: [158, 153] };
+const L_EYE = { iris: 473, c: [362, 263], l1: [386, 374], l2: [385, 380] };
+
+const eDist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function eyeEAR(h, e) {
+  const w = eDist(h[e.c[0]], h[e.c[1]]);
+  if (w < 1e-6) return 0;
+  return (eDist(h[e.l1[0]], h[e.l1[1]]) + eDist(h[e.l2[0]], h[e.l2[1]])) / (2 * w);
+}
+/* raw gaze ratio — each eye weighted by openness so a winking eye barely
+   influences the cursor. X inverted: camera is unmirrored, so looking
+   screen-right moves the iris toward image-left. */
+function eyeGaze(h) {
+  const one = (e) => {
+    const lo = Math.min(h[e.c[0]].x, h[e.c[1]].x), hi = Math.max(h[e.c[0]].x, h[e.c[1]].x);
+    const span = hi - lo, vspan = h[e.l1[1]].y - h[e.l1[0]].y;
+    return {
+      gx: span > 1e-6 ? (h[e.iris].x - lo) / span : 0.5,
+      gy: vspan > 1e-6 ? (h[e.iris].y - h[e.l1[0]].y) / vspan : 0.5,
+      w: Math.max(vspan, 1e-4),
+    };
+  };
+  const r = one(R_EYE), l = one(L_EYE), tw = r.w + l.w;
+  return { gx: 1 - (r.gx * r.w + l.gx * l.w) / tw, gy: (r.gy * r.w + l.gy * l.w) / tw };
+}
+
+/* auto-calibration: observed gaze range expands fast, shrinks very slowly,
+   persisted so it survives reloads. Precise without a calibration ceremony —
+   glance at the screen corners once and the mapping locks in. */
+let eyeCal = null;
+try { eyeCal = JSON.parse(localStorage.getItem("jarvisEyeCal")); } catch {}
+if (!eyeCal) eyeCal = { xMin: 0.42, xMax: 0.58, yMin: 0.44, yMax: 0.56 };
+let eyeCalDirty = 0;
+function eyeCalibrate(g) {
+  const grow = 0.35, shrink = 0.00025;
+  if (g.gx < eyeCal.xMin) eyeCal.xMin += (g.gx - eyeCal.xMin) * grow; else eyeCal.xMin += shrink;
+  if (g.gx > eyeCal.xMax) eyeCal.xMax += (g.gx - eyeCal.xMax) * grow; else eyeCal.xMax -= shrink;
+  if (g.gy < eyeCal.yMin) eyeCal.yMin += (g.gy - eyeCal.yMin) * grow; else eyeCal.yMin += shrink;
+  if (g.gy > eyeCal.yMax) eyeCal.yMax += (g.gy - eyeCal.yMax) * grow; else eyeCal.yMax -= shrink;
+  if (eyeCal.xMax - eyeCal.xMin < 0.05) { eyeCal.xMin -= 0.002; eyeCal.xMax += 0.002; }
+  if (eyeCal.yMax - eyeCal.yMin < 0.05) { eyeCal.yMin -= 0.002; eyeCal.yMax += 0.002; }
+  if (++eyeCalDirty > 120) {   // persist ~every 4 s
+    eyeCalDirty = 0;
+    try { localStorage.setItem("jarvisEyeCal", JSON.stringify(eyeCal)); } catch {}
+  }
+}
+function eyeMap(g) {
+  const m = 0.12;   // margin so calibrated extremes overshoot to the edges
+  const sx = eyeCal.xMax - eyeCal.xMin, sy = eyeCal.yMax - eyeCal.yMin;
+  const nx = (g.gx - (eyeCal.xMin + m * sx)) / (sx * (1 - 2 * m) || 1e-6);
+  const ny = (g.gy - (eyeCal.yMin + m * sy)) / (sy * (1 - 2 * m) || 1e-6);
+  return { x: Math.min(1, Math.max(0, nx)) * SCREEN_W,
+           y: Math.min(1, Math.max(0, ny)) * SCREEN_H };
+}
+
+/* velocity-adaptive smoothing + dwell freeze: rock-still while you line up a
+   click, snappy when you flick your eyes across the screen. */
+const eyeSmooth = { px: null, py: null, still: 0 };
+function eyeSmoothStep(x, y) {
+  const s = eyeSmooth;
+  if (s.px === null) { s.px = x; s.py = y; return { x, y }; }
+  const d = Math.hypot(x - s.px, y - s.py);
+  if (d < 14) { if (++s.still >= 4) return { x: s.px, y: s.py }; }
+  else s.still = 0;
+  const a = Math.min(0.85, Math.max(0.18, d / 180));
+  s.px += (x - s.px) * a; s.py += (y - s.py) * a;
+  return { x: s.px, y: s.py };
+}
+
+/* gesture state machine (EAR-driven; blendshapes only for brow/jaw/smile so
+   MediaPipe's left/right blendshape naming can never flip a click) */
+const eyeSt = {
+  lOpen: true, rOpen: true, lT: 0, rT: 0, bothT: 0, browT: 0, smileT: 0,
+  lastWink: 0, coolUntil: 0, dragging: false,
+  airLatch: false, grabLatch: false, smileLatch: false,
+};
+function eyeReset() {
+  const s = eyeSt;
+  s.lT = s.rT = s.bothT = s.browT = s.smileT = 0;
+  s.airLatch = s.grabLatch = s.smileLatch = false;
+  if (s.dragging) { s.dragging = false; eyeQueue.push(null); } // release hold
+}
+function eyeDetect(h, bs, now) {
+  const s = eyeSt, ev = [];
+  const lEar = eyeEAR(h, L_EYE), rEar = eyeEAR(h, R_EYE);
+  const cooling = now < s.coolUntil, arm = () => { s.coolUntil = now + EYE.COOLDOWN; };
+
+  if (s.lOpen && lEar < EYE.EAR_CLOSED) s.lOpen = false;
+  else if (!s.lOpen && lEar > EYE.EAR_OPEN) s.lOpen = true;
+  if (s.rOpen && rEar < EYE.EAR_CLOSED) s.rOpen = false;
+  else if (!s.rOpen && rEar > EYE.EAR_OPEN) s.rOpen = true;
+
+  const lC = !s.lOpen, rC = !s.rOpen, both = lC && rC;
+  const st = { lC, rC, both, events: ev, label: "GAZE", scroll: 0,
+               gaze: both ? null : eyeGaze(h) };
+
+  /* 1 — both eyes shut (hold) → air typing toggle; everything else pauses */
+  if (both) {
+    if (!s.bothT) s.bothT = now;
+    else if (!s.airLatch && now - s.bothT >= EYE.BOTH_HOLD) {
+      ev.push("TOGGLE_AIR"); s.airLatch = true; arm();
+      s.lT = s.rT = 0;
+      if (s.dragging) { ev.push("DRAG_END"); s.dragging = false; }
+    }
+    st.label = s.airLatch ? "AIR-TYPE TOGGLE" : "EYES CLOSED";
+    s.browT = s.smileT = 0;
+    st.dragging = s.dragging;
+    return st;
+  }
+  s.bothT = 0; s.airLatch = false;
+
+  /* 2 — left eye: wink = click, double = dbl-click, long hold = drag */
+  const lWink = lC && s.rOpen && (rEar - lEar) > EYE.WINK_ASYM;
+  if (lWink) {
+    if (!s.lT) s.lT = now;
+    if (now - s.lT >= EYE.WINK_MAX && !s.dragging && !cooling) {
+      ev.push("DRAG_START"); s.dragging = true; arm();
+    }
+  } else if (s.lT) {
+    const held = now - s.lT; s.lT = 0;
+    if (s.dragging) { ev.push("DRAG_END"); s.dragging = false; }
+    else if (held >= EYE.WINK_MIN && held < EYE.WINK_MAX) {
+      // edge-triggered per close/open cycle — no cooldown gate, else it would
+      // swallow the second wink of a double click
+      if (now - s.lastWink <= EYE.DBL_WINDOW) { ev.push("DOUBLE_CLICK"); s.lastWink = 0; }
+      else { ev.push("LEFT_CLICK"); s.lastWink = now; }
+    }
+  }
+
+  /* 3 — right eye wink = right click */
+  const rWink = rC && s.lOpen && (lEar - rEar) > EYE.WINK_ASYM;
+  if (rWink) { if (!s.rT) s.rT = now; }
+  else if (s.rT) {
+    const held = now - s.rT; s.rT = 0;
+    if (held >= EYE.WINK_MIN && held < EYE.WINK_MAX) ev.push("RIGHT_CLICK");
+  }
+
+  const busy = lWink || rWink || s.dragging;
+  const brow = Math.max(bs.browInnerUp || 0, bs.browOuterUpLeft || 0, bs.browOuterUpRight || 0);
+  const jaw = bs.jawOpen || 0;
+  const smile = ((bs.mouthSmileLeft || 0) + (bs.mouthSmileRight || 0)) / 2;
+
+  /* 4 — mouth open → gaze up/down scrolls proportionally */
+  if (jaw > EYE.JAW && !busy && st.gaze) {
+    const gy = st.gaze.gy;
+    const nMid = (eyeCal.yMin + eyeCal.yMax) / 2, nSpan = (eyeCal.yMax - eyeCal.yMin) / 2 || 1e-6;
+    const off = (gy - nMid) / nSpan;          // -1 top … +1 bottom of range
+    if (off < -0.25) st.scroll = Math.round(-off * 260);
+    else if (off > 0.25) st.scroll = Math.round(-off * 260);
+    st.label = "SCROLL";
+  }
+
+  /* 5 — brows raised (hold) → grab / drop the window under the cursor */
+  if (brow > EYE.BROW && !busy && jaw <= EYE.JAW) {
+    if (!s.browT) s.browT = now;
+    else if (!s.grabLatch && now - s.browT >= EYE.BROW_HOLD && !cooling) {
+      ev.push("TOGGLE_GRAB"); s.grabLatch = true; arm();
+    }
+    if (s.grabLatch) st.label = "GRAB/DROP";
+  } else { s.browT = 0; s.grabLatch = false; }
+
+  /* 6 — smile (hold) → greet */
+  if (smile > EYE.SMILE && !busy && jaw <= EYE.JAW && brow <= EYE.BROW) {
+    if (!s.smileT) s.smileT = now;
+    else if (!s.smileLatch && now - s.smileT >= EYE.SMILE_HOLD && !cooling) {
+      ev.push("GREET"); s.smileLatch = true; arm();
+    }
+  } else { s.smileT = 0; s.smileLatch = false; }
+
+  if (st.label === "GAZE") {
+    if (s.dragging) st.label = "DRAG";
+    else if (lWink) st.label = "L-WINK";
+    else if (rWink) st.label = "R-WINK";
+  }
+  st.dragging = s.dragging;
+  return st;
+}
+
+/* click sequencing over /ws/cursor: down-gesture then null = one click */
+let eyeQueue = [], eyeGrabbed = false, winkPressFrames = 0;
+function eyeEvent(ev) {
+  if (ev === "LEFT_CLICK") { eyeQueue.push("INDEX_PINCH", null); log("EYE: LEFT CLICK"); }
+  else if (ev === "DOUBLE_CLICK") { eyeQueue.push("INDEX_PINCH", null, "INDEX_PINCH", null); log("EYE: DOUBLE CLICK"); }
+  else if (ev === "RIGHT_CLICK") { eyeQueue.push("PINKY_PINCH", null); log("EYE: RIGHT CLICK"); }
+  else if (ev === "DRAG_START") log("EYE: DRAG ENGAGED", true);
+  else if (ev === "DRAG_END") { eyeQueue.push(null); log("EYE: DRAG RELEASED", true); }
+  else if (ev === "TOGGLE_AIR") setAir(!airActive);
+  else if (ev === "TOGGLE_GRAB") {
+    eyeGrabbed = !eyeGrabbed;
+    eyeQueue.push(eyeGrabbed ? "GRAB" : "DROP");
+    log(eyeGrabbed ? "EYE: GRAB — window seized" : "EYE: DROP — window released", true);
+  }
+  else if (ev === "GREET") log("EYE: 😀 greeting protocol", true);
+}
+
+function eyeLost() {
+  ctx.clearRect(0, 0, $("overlay").width, $("overlay").height);
+  $("gesture-tag").textContent = "👁 NO FACE";
+  $("finger-dot").style.display = "none";
+  if (eyeSt.dragging || eyeGrabbed) {
+    send({ x: Math.round(eyeSmooth.px ?? SCREEN_W / 2),
+           y: Math.round(eyeSmooth.py ?? SCREEN_H / 2),
+           gesture: eyeGrabbed ? "DROP" : null });
+    if (eyeGrabbed) log("EYE: window dropped (face lost)");
+    eyeGrabbed = false;
+  }
+  eyeReset();
+  eyeQueue = [];
+}
+
+function drawEyes(h, st) {
+  const c = $("overlay");
+  ctx.clearRect(0, 0, c.width, c.height);
+  for (const e of [R_EYE, L_EYE]) {
+    const closed = (e === L_EYE) ? st.lC : st.rC;
+    ctx.strokeStyle = ctx.fillStyle = closed ? "rgba(255,77,94,0.95)" : "rgba(0,229,255,0.85)";
+    ctx.lineWidth = 1.5;
+    // lid line + corners
+    ctx.beginPath();
+    ctx.moveTo(h[e.l1[0]].x * c.width, h[e.l1[0]].y * c.height);
+    ctx.lineTo(h[e.l1[1]].x * c.width, h[e.l1[1]].y * c.height);
+    ctx.stroke();
+    for (const i of [...e.c, ...e.l1]) {
+      ctx.beginPath();
+      ctx.arc(h[i].x * c.width, h[i].y * c.height, 2.5, 0, 7);
+      ctx.fill();
+    }
+    // iris
+    ctx.fillStyle = "#aef7ff";
+    ctx.beginPath();
+    ctx.arc(h[e.iris].x * c.width, h[e.iris].y * c.height, 4, 0, 7);
+    ctx.fill();
+  }
+}
+
+function eyeFrame(v) {
+  const res = faceLm.detectForVideo(v, performance.now());
+  const h = res.faceLandmarks?.[0];
+  if (!h) { eyeLost(); return; }
+  const bs = {};
+  for (const cat of (res.faceBlendshapes?.[0]?.categories || [])) bs[cat.categoryName] = cat.score;
+
+  const st = eyeDetect(h, bs, performance.now());
+  drawEyes(h, st);
+  $("gesture-tag").textContent = "👁 " + st.label;
+
+  for (const ev of st.events) eyeEvent(ev);
+  if (st.events.includes("LEFT_CLICK") || st.events.includes("DOUBLE_CLICK"))
+    winkPressFrames = 6;   // pulse "pinch" so the air keyboard registers a press
+
+  // gaze → screen position (held while both eyes are shut)
+  let sx = eyeSmooth.px ?? SCREEN_W / 2, sy = eyeSmooth.py ?? SCREEN_H / 2;
+  if (st.gaze) {
+    eyeCalibrate(st.gaze);
+    const p = eyeMap(st.gaze);
+    const sm = eyeSmoothStep(p.x, p.y);
+    sx = sm.x; sy = sm.y;
+  }
+
+  if (airActive) {
+    // gaze aims the floating keyboard; a left wink presses the hovered key
+    const nx = 0.05 + (sx / SCREEN_W) * 0.90;
+    const ny = 0.30 + (sy / SCREEN_H) * 0.68;
+    sendAir({ type: "finger", nx, ny, pinch: winkPressFrames-- > 0 });
+    const stage = $("stage").getBoundingClientRect();
+    const dot = $("finger-dot");
+    dot.style.display = "block";
+    dot.style.left = ((sx / SCREEN_W) * stage.width) + "px";
+    dot.style.top = ((sy / SCREEN_H) * stage.height) + "px";
+    return;
+  }
+  $("finger-dot").style.display = "none";
+
+  // one gesture per frame: drag holds the button, queued clicks run down→up,
+  // otherwise scroll passes through
+  let gesture = null, scrollAmt = 0;
+  if (eyeSt.dragging) gesture = "INDEX_PINCH";
+  else if (eyeQueue.length) gesture = eyeQueue.shift();
+  else if (st.scroll) { gesture = "SCROLL"; scrollAmt = st.scroll; }
+  send({ x: Math.round(sx), y: Math.round(sy), gesture, scroll_amt: scrollAmt });
+}
+
+async function loadFaceModel() {
+  if (faceLm || faceLmLoading) return;
+  faceLmLoading = true;
+  $("status").textContent = "LOADING OCULAR NET…";
+  try {
+    const fileset = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    const local = `${location.protocol}//${location.hostname}:5000/models/face_landmarker.task`;
+    const fallback = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+    let modelPath = local;
+    try { const r = await fetch(local, { method: "HEAD" }); if (!r.ok) modelPath = fallback; }
+    catch { modelPath = fallback; }
+    faceLm = await FaceLandmarker.createFromOptions(fileset, {
+      baseOptions: { modelAssetPath: modelPath, delegate: "GPU" },
+      runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true,
+    });
+    log("face landmarker online — ocular link ready", true);
+    $("status").textContent = "TRACKING READY";
+  } catch (e) {
+    log("face model load failed: " + e.message);
+    $("status").textContent = "OCULAR NET FAILED";
+  }
+  faceLmLoading = false;
+}
+
+function setEyes(on) {
+  eyeActive = on;
+  $("b-eyes").classList.toggle("on", on);
+  $("b-eyes").textContent = `👁 EYE CONTROL: ${on ? "ON" : "OFF"}`;
+  eyeReset();
+  eyeQueue = [];
+  eyeSmooth.px = eyeSmooth.py = null;
+  $("finger-dot").style.display = "none";
+  if (on) {
+    if (lightActive) setLight(false);        // hand-only mode — hand pipeline pauses
+    if (cursorActive) $("b-cursor").click(); // one cursor driver at a time
+    loadFaceModel();
+    log("EYE CONTROL ENGAGED — your gaze is the cursor", true);
+    log("glance at all four screen corners once to auto-calibrate", true);
+  } else {
+    send({ x: Math.round(eyeSmooth.px ?? SCREEN_W / 2),
+           y: Math.round(eyeSmooth.py ?? SCREEN_H / 2), gesture: eyeGrabbed ? "DROP" : null });
+    eyeGrabbed = false;
+    ctx.clearRect(0, 0, $("overlay").width, $("overlay").height);
+    log("eye control disengaged", true);
+  }
+}
+
+/* ── per-frame loop ── */
+const ctx = $("overlay").getContext("2d");
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+               [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+let lastT = performance.now(), frames = 0;
+
+function drawHand(h) {
+  const c = $("overlay");
+  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.strokeStyle = "rgba(0,229,255,0.75)";
+  ctx.lineWidth = 2;
+  for (const [a, b] of BONES) {
+    ctx.beginPath();
+    ctx.moveTo(h[a].x * c.width, h[a].y * c.height);
+    ctx.lineTo(h[b].x * c.width, h[b].y * c.height);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#aef7ff";
+  for (const p of h) {
+    ctx.beginPath();
+    ctx.arc(p.x * c.width, p.y * c.height, 3.5, 0, 7);
+    ctx.fill();
+  }
+}
+
+function handLost() {
+  ctx.clearRect(0, 0, $("overlay").width, $("overlay").height);
+  $("gesture-tag").textContent = "—";
+  $("finger-dot").style.display = "none";
+  if (lightActive) {
+    // brief detector dropout mid-stroke shouldn't cut the line
+    if (penGrace > 0) penGrace--;
+    else lwPenUp();
+    fistHold = pinkyHold = 0;
+  }
+  if (isClicking || isRightClicking || grabbed) {
+    send({ x: Math.round(emaX ?? SCREEN_W / 2), y: Math.round(emaY ?? SCREEN_H / 2), gesture: grabbed ? "DROP" : null });
+    if (grabbed) log("window dropped (hand lost)");
+    isClicking = isRightClicking = grabbed = false;
+  }
+  clickStartX = clickStartY = lastScrollY = null;
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const c = $("overlay");
+  if (c.width !== v.videoWidth) {
+    c.width = v.videoWidth; c.height = v.videoHeight;
+    for (const id of ["ink", "fx"]) {
+      $(id).width = v.videoWidth; $(id).height = v.videoHeight;
+    }
+  }
+
+  frames++;
+  const now = performance.now();
+  if (now - lastT > 1000) { $("fps").textContent = frames + " FPS"; frames = 0; lastT = now; }
+
+  // eye mode swallows the whole frame — the hand pipeline pauses so the two
+  // trackers never fight over the cursor (and FPS stays high)
+  if (eyeActive) { if (faceLm) eyeFrame(v); return; }
+  if (!lm) return;
+
+  const res = lm.detectForVideo(v, performance.now());
+
+  if (lightActive) lwFrame();   // ink + embers animate even without a hand
+
+  if (!res.landmarks?.length) { handLost(); return; }
+  const h = res.landmarks[0];
+  drawHand(h);
+
+  const gesture = detectGesture(h);
+  $("gesture-tag").textContent = gesture || "TRACKING";
+
+  // light-writing mode swallows all gestures — no cursor / air / grab actions
+  if (lightActive) { lwHand(h, gesture); return; }
+
+  // air-typing toggle — 🤟 ROCK sign (easy) or ✊ three fingers; same gesture
+  // both opens and closes the floating keyboard.
+  if (airToggleCooldown > 0) airToggleCooldown--;
+  if ((gesture === "ROCK" || gesture === "THREE_FINGERS_UP") && airToggleCooldown <= 0) {
+    setAir(!airActive);
+    airToggleCooldown = 55;
+  }
+
+  if (airActive) { airProcess(h, gesture); return; }  // relay to overlay while typing
+  $("finger-dot").style.display = "none";
+
+  // hand centre → screen coords (EMA-smoothed, like the original)
+  let ax = 0, ay = 0;
+  for (const p of h) { ax += p.x; ay += p.y; }
+  ax /= h.length; ay /= h.length;
+  if (mirror) ax = 1 - ax;
+  const mapv = (v, a, b, lo, hi) => Math.min(hi, Math.max(lo, (v - a) / (b - a) * (hi - lo) + lo));
+  const cx = mapv(ax, 0.1, 0.9, 0, SCREEN_W);
+  const cy = mapv(ay, 0.1, 0.9, 0, SCREEN_H);
+  if (emaX === null) { emaX = cx; emaY = cy; }
+  else { emaX = emaX * 0.6 + cx * 0.4; emaY = emaY * 0.6 + cy * 0.4; }
+
+  let fx = Math.round(emaX), fy = Math.round(emaY);
+  // click stabilisation — freeze cursor within 30px of where the click began
+  if (isClicking && clickStartX !== null) {
+    const dx = fx - clickStartX, dy = fy - clickStartY;
+    if (dx * dx + dy * dy < 900) { fx = clickStartX; fy = clickStartY; }
+  }
+
+  // scroll delta (index-tip Y), same 1500 factor as the original
+  let scrollAmt = 0;
+  if (gesture === "SCROLL") {
+    if (lastScrollY !== null) {
+      const diff = lastScrollY - h[8].y;
+      if (Math.abs(diff) > 0.01) { scrollAmt = Math.round(diff * 1500); lastScrollY = h[8].y; }
+    } else lastScrollY = h[8].y;
+  } else lastScrollY = null;
+
+  // state bookkeeping for logs + hysteresis
+  if (gesture === "INDEX_PINCH" && !isClicking) {
+    isClicking = true; clickStartX = fx; clickStartY = fy; log("LEFT CLICK");
+  } else if (gesture !== "INDEX_PINCH" && isClicking) {
+    isClicking = false; clickStartX = clickStartY = null;
+  }
+  if (gesture === "PINKY_PINCH" && !isRightClicking) { isRightClicking = true; log("RIGHT CLICK"); }
+  else if (gesture !== "PINKY_PINCH" && isRightClicking) isRightClicking = false;
+  if (gesture === "GRAB" && !grabbed) { grabbed = true; log("GRAB — window seized", true); }
+  if (gesture === "DROP" && grabbed) { grabbed = false; log("DROP — window released", true); }
+
+  if (cursorActive) {
+    send({ x: fx, y: fy, gesture, scroll_amt: scrollAmt });
+  }
+}
+
+/* ── controls ── */
+$("b-cursor").addEventListener("click", () => {
+  cursorActive = !cursorActive;
+  if (cursorActive && eyeActive) setEyes(false);  // one cursor driver at a time
+  $("b-cursor").classList.toggle("on", cursorActive);
+  $("b-cursor").textContent = `◎ CURSOR CONTROL: ${cursorActive ? "ON" : "OFF"}`;
+  log("cursor control " + (cursorActive ? "ENGAGED" : "DISENGAGED"), true);
+});
+$("b-eyes").addEventListener("click", () => setEyes(!eyeActive));
+$("b-air").addEventListener("click", () => setAir(!airActive));
+$("b-light").addEventListener("click", () => setLight(!lightActive));
+$("b-forge").addEventListener("click", () => lwForge());
+$("b-undo").addEventListener("click", () => {
+  lwPenUp();
+  const s = strokes.pop();
+  if (s) {
+    for (let i = 0; i < s.length; i += 4) spawnEmbers(s[i].x, s[i].y, 1);
+    log("stroke undone");
+  }
+});
+$("b-clearink").addEventListener("click", lwClear);
+$("lw-close").addEventListener("click", () => $("lw-result").classList.remove("on"));
+$("b-mirror").addEventListener("click", () => {
+  mirror = !mirror;
+  $("cam").classList.toggle("mirror", mirror);
+  $("overlay").classList.toggle("mirror", mirror);
+  $("ink").classList.toggle("mirror", mirror);
+  $("fx").classList.toggle("mirror", mirror);
+  $("b-mirror").classList.toggle("on", mirror);
+  $("b-mirror").textContent = `⇋ MIRROR VIEW: ${mirror ? "ON" : "OFF"}`;
+});
+$("b-snap").addEventListener("click", () => {
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext("2d");
+  if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(v, 0, 0);
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = `jarvis_snapshot_${Date.now()}.png`;
+  a.click();
+  log("frame captured");
+});
+
+setInterval(() => {
+  $("cam-ts").textContent = new Date().toLocaleString("en-GB") + " · CAM-01";
+}, 500);
+
+/* ── boot ── */
+connectWS();
+connectAir();
+await startCam();
+try { await loadModel(); } catch (e) {
+  $("status").textContent = "NEURAL NET FAILED";
+  log("model load failed: " + e.message);
+}
+loop();
+</script>
+</body>
+</html>

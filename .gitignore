@@ -1,0 +1,77 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv*/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environments
+.venv
+.venv-wake
+.venv-wake-test
+
+# Environment & Credentials (NEVER commit secrets!)
+.env
+*.json
+!package.json
+!package-lock.json
+!tsconfig.json
+!manifest.json
+!meta.json
+!hyperframes.json
+credentials.json
+google_workspace_token.json
+notion_token.json
+slack_token.json
+reminders.json
+
+# Node / Web Projects
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+build_output.txt
+out/
+renders/
+_edgeprof/
+
+# Logs & Runtime Storage
+logs/
+data/
+generated_images/
+_reminders/
+users/
+scratch/
+Archives/
+Audio/
+Documents/
+Images/
+Presentations/
+Spreadsheets/
+Videos/
+Others/
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

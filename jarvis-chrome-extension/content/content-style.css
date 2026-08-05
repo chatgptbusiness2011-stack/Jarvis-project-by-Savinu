@@ -1,0 +1,21 @@
+/* J.A.R.V.I.S. Content Script Styles — Element Highlight Overlay */
+.jarvis-label {
+  position: absolute;
+  background-color: rgba(0, 212, 255, 0.9);
+  color: white;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: bold;
+  font-family: 'Inter', sans-serif;
+  z-index: 2147483647;
+  pointer-events: none;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+  border: 1px solid white;
+  transform: translate(-50%, -50%);
+}
+
+.jarvis-highlight {
+  outline: 3px solid #00d4ff !important;
+  transition: outline 0.2s ease !important;
+}

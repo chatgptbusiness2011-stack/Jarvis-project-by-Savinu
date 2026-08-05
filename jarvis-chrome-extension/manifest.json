@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "J.A.R.V.I.S. — AI Web Agent",
+  "version": "1.0.0",
+  "description": "Autonomous AI agent living in your browser. Plans, navigates, researches, and debugs — all from the side panel.",
+  "icons": {
+    "16": "icons/jarvis-16.png",
+    "48": "icons/jarvis-48.png",
+    "128": "icons/jarvis-128.png"
+  },
+  "permissions": [
+    "sidePanel",
+    "activeTab",
+    "tabs",
+    "scripting",
+    "storage",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "side_panel": {
+    "default_path": "sidepanel/index.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content/content-script.js"],
+      "css": ["content/content-style.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Open J.A.R.V.I.S.",
+    "default_icon": {
+      "16": "icons/jarvis-16.png",
+      "48": "icons/jarvis-48.png",
+      "128": "icons/jarvis-128.png"
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/*"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}

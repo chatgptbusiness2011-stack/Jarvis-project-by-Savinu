@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — CONNECTORS</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+  body.sub { overflow: hidden; }
+  .sub-main { overflow-y: auto; display: block; padding-right: 4px; }
+  .sub-main::-webkit-scrollbar { width: 5px; }
+  .sub-main::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+
+  .sec-label {
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 3px;
+    color: var(--text-dim); margin: 4px 0 10px; display: flex;
+    align-items: center; gap: 10px;
+  }
+  .sec-label::after { content: ""; flex: 1; height: 1px; background: var(--panel-line); }
+  .sec-label:not(:first-child) { margin-top: 22px; }
+
+  .cards { display: grid; }
+  .card { display: flex; flex-direction: column; gap: 0; }
+  .card.err::before   { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+  .card.pend::before  { background: var(--amber); box-shadow: 0 0 8px var(--amber);
+                        animation: pulseBar 1.2s ease-in-out infinite; }
+  @keyframes pulseBar { 0%,100% { opacity: 1 } 50% { opacity: 0.25 } }
+
+  .c-head { display: flex; align-items: baseline; gap: 10px; }
+  .c-head h3 { flex: 1; }
+  .c-acct { font-family: var(--font-mono); font-size: 10px; color: var(--cyan-soft); }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .dot-on   { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .dot-off  { background: var(--text-dim); }
+  .dot-err  { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+  .dot-pend { background: var(--amber); box-shadow: 0 0 8px var(--amber);
+              animation: pulseBar 1s ease-in-out infinite; }
+  .card.err  .c-status { color: var(--red); }
+  .card.pend .c-status { color: var(--amber); }
+
+  .c-detail {
+    margin-top: 8px; font-size: 12px; line-height: 1.5;
+    color: var(--text-dim); letter-spacing: 0.3px;
+  }
+  .c-err {
+    margin-top: 9px; padding: 8px 10px; font-size: 11.5px; line-height: 1.5;
+    color: #ffb0ba; background: rgba(255,77,94,0.08);
+    border-left: 2px solid var(--red); letter-spacing: 0.2px;
+  }
+  .c-hint { margin-top: 8px; font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+
+  .c-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .c-actions .hud-btn { padding: 7px 14px; font-size: 10px; }
+
+  .tok-row { display: flex; gap: 8px; margin-top: 11px; }
+  .tok-row .hud-input { flex: 1; min-width: 0; font-size: 11px; padding: 7px 9px; }
+
+  /* WhatsApp QR */
+  .qr-wrap {
+    margin-top: 12px; padding: 14px; text-align: center;
+    background: rgba(0,229,255,0.04); border: 1px dashed var(--cyan-dim);
+  }
+  .qr-wrap img {
+    width: 100%; max-width: 214px; image-rendering: pixelated;
+    border: 6px solid #fff; background: #fff; display: block; margin: 0 auto;
+    box-shadow: 0 0 26px rgba(0,229,255,0.35);
+  }
+  .qr-cap {
+    margin-top: 10px; font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: 1.5px; color: var(--cyan-soft);
+  }
+  .qr-steps {
+    margin-top: 9px; text-align: left; font-size: 11px; line-height: 1.7;
+    color: var(--text-dim); padding-left: 16px;
+  }
+  .qr-steps li::marker { color: var(--cyan); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    padding: 11px 22px; max-width: 78vw; z-index: 99;
+    background: rgba(5,20,28,0.96); border: 1px solid var(--cyan-dim);
+    font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 1px;
+    color: var(--cyan-soft); opacity: 0; pointer-events: none;
+    transition: opacity 0.25s ease; text-align: center;
+  }
+  .toast.show { opacity: 1; }
+  .toast.bad { border-color: rgba(255,77,94,0.5); color: #ffb0ba; }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">⇌</span>
+    <h1>CONNECTORS</h1>
+    <span class="sh-status" id="status">SCANNING…</span>
+    <button id="refresh" class="hud-btn">RESCAN</button>
+  </header>
+
+  <main class="sub-main">
+    <div id="body"></div>
+  </main>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const API = `${location.protocol}//${location.hostname}:5000`;
+const WS  = `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:5000/ws/connectors`;
+const $ = (id) => document.getElementById(id);
+
+const LABEL = {
+  connected:    "CHANNEL ACTIVE",
+  connecting:   "CONNECTING…",
+  awaiting_qr:  "WAITING FOR SCAN",
+  disconnected: "DISCONNECTED",
+  error:        "ERROR",
+};
+// Linked accounts aren't a live channel — they read better as "linked".
+const LINK_LABEL = { connected: "ACCOUNT LINKED", disconnected: "NOT LINKED" };
+const DOT = {
+  connected: "dot-on", connecting: "dot-pend", awaiting_qr: "dot-pend",
+  disconnected: "dot-off", error: "dot-err",
+};
+const CLS = {
+  connected: "on", connecting: "pend", awaiting_qr: "pend",
+  disconnected: "off", error: "err",
+};
+
+let busy = new Set();
+let lastQrById = {};
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
+  c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function toast(msg, bad) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast show" + (bad ? " bad" : "");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => { t.className = "toast"; }, 4200);
+}
+
+// ── rendering ────────────────────────────────────────────────────────────
+function cardHTML(c) {
+  const state = c.state || "disconnected";
+  const working = busy.has(c.id);
+  const shown = working ? "connecting" : state;
+
+  let html = `<div class="card ${CLS[shown] || "off"}" data-id="${esc(c.id)}">
+    <div class="c-head">
+      <h3>${esc(c.icon || "◈")} ${esc((c.name || c.id).toUpperCase())}</h3>
+      ${c.account ? `<span class="c-acct">${esc(c.account)}</span>` : ""}
+    </div>
+    <div class="c-status">
+      <span class="dot ${DOT[shown] || "dot-off"}"></span>
+      ${working ? "WORKING…"
+        : (c.kind === "link" && LINK_LABEL[shown]) || LABEL[shown] || shown.toUpperCase()}
+    </div>
+    <div class="c-detail">${esc(c.detail || c.desc || "")}</div>`;
+
+  if (c.error) html += `<div class="c-err">${esc(c.error)}</div>`;
+
+  // WhatsApp pairing QR
+  if (c.id === "whatsapp" && c.qr) {
+    html += `<div class="qr-wrap">
+      <img src="${c.qr}" alt="WhatsApp pairing QR code">
+      <div class="qr-cap">SCAN TO LINK THIS DEVICE</div>
+      <ol class="qr-steps">
+        <li>Open WhatsApp on your phone</li>
+        <li>Settings → Linked devices → Link a device</li>
+        <li>Point the camera at this code</li>
+      </ol>
+    </div>`;
+  } else if (c.id === "whatsapp" && shown === "awaiting_qr") {
+    html += `<div class="qr-wrap"><div class="qr-cap">GENERATING CODE…</div></div>`;
+  }
+
+  // Token entry for Discord / Telegram
+  if (c.auth === "token") {
+    const placeholder = c.has_token ? "Token saved — paste a new one to replace"
+                                    : (c.token_label || "Token");
+    html += `<div class="tok-row">
+      <input class="hud-input" type="password" data-token="${esc(c.id)}"
+             placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false">
+      <button class="hud-btn" data-act="token" data-id="${esc(c.id)}">SAVE</button>
+    </div>`;
+    if (c.token_help) html += `<div class="c-hint">${esc(c.token_help)}</div>`;
+  }
+
+  // Actions
+  const dis = working ? " disabled" : "";
+  html += `<div class="c-actions">`;
+  if (state === "connected") {
+    const verb = c.kind === "link" ? "UNLINK" : "DISCONNECT";
+    html += `<button class="hud-btn danger"${dis} data-act="disconnect" data-id="${esc(c.id)}">${verb}</button>`;
+  } else if (state === "awaiting_qr" || state === "connecting") {
+    html += `<button class="hud-btn danger"${dis} data-act="disconnect" data-id="${esc(c.id)}">CANCEL</button>`;
+  } else if (c.configured === false) {
+    html += `<button class="hud-btn" disabled>UNAVAILABLE</button>`;
+  } else {
+    const verb = c.kind === "link" ? "LINK ACCOUNT"
+               : (state === "error" ? "RECONNECT" : "CONNECT");
+    html += `<button class="hud-btn"${dis} data-act="connect" data-id="${esc(c.id)}">${verb}</button>`;
+  }
+  if (c.id === "whatsapp") {
+    html += `<button class="hud-btn danger"${dis} data-act="reset" data-id="${esc(c.id)}">RESET SESSION</button>`;
+  }
+  html += `</div></div>`;
+  return html;
+}
+
+function render(connectors) {
+  if (!connectors || !connectors.length) {
+    $("body").innerHTML = '<div class="empty-note">NO CONNECTOR DATA — IS THE JARVIS CORE RUNNING?</div>';
+    return;
+  }
+
+  // Preserve whatever the user has typed into a token box across re-renders.
+  const typed = {};
+  document.querySelectorAll("[data-token]").forEach(el => {
+    if (el.value) typed[el.dataset.token] = el.value;
+  });
+
+  const live = connectors.filter(c => c.kind === "live");
+  const links = connectors.filter(c => c.kind !== "live");
+
+  let html = "";
+  if (live.length) {
+    html += `<div class="sec-label">MESSAGING BRIDGES</div><div class="cards">`;
+    html += live.map(cardHTML).join("") + `</div>`;
+  }
+  if (links.length) {
+    html += `<div class="sec-label">LINKED ACCOUNTS</div><div class="cards">`;
+    html += links.map(cardHTML).join("") + `</div>`;
+  }
+  $("body").innerHTML = html;
+
+  Object.entries(typed).forEach(([id, val]) => {
+    const el = document.querySelector(`[data-token="${id}"]`);
+    if (el) el.value = val;
+  });
+
+  const on = connectors.filter(c => c.state === "connected").length;
+  $("status").textContent = `${on}/${connectors.length} ACTIVE · ` +
+    new Date().toLocaleTimeString("en-GB");
+
+  // A fresh QR is worth calling out — it's easy to miss on a busy panel.
+  connectors.forEach(c => {
+    if (c.id === "whatsapp" && c.qr && c.qr !== lastQrById.whatsapp) {
+      lastQrById.whatsapp = c.qr;
+      toast("WhatsApp QR ready — scan it with your phone");
+    }
+    if (c.id === "whatsapp" && !c.qr) lastQrById.whatsapp = "";
+  });
+}
+
+// ── data ─────────────────────────────────────────────────────────────────
+async function load() {
+  try {
+    const r = await fetch(`${API}/api/connectors`);
+    const data = await r.json();
+    if (data.success) {
+      render(data.connectors);
+    } else {
+      $("status").textContent = "CORE NOT ATTACHED";
+      $("body").innerHTML =
+        `<div class="empty-note">${esc(data.error || "JARVIS CORE IS NOT RUNNING")}</div>`;
+    }
+  } catch {
+    $("status").textContent = "CORE UNREACHABLE";
+    $("body").innerHTML =
+      '<div class="empty-note">BACKEND OFFLINE — LAUNCH JARVIS CORE (PORT 5000)</div>';
+  }
+}
+
+async function post(cid, action, payload) {
+  busy.add(cid);
+  load();
+  try {
+    const r = await fetch(`${API}/api/connectors/${cid}/${action}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    });
+    const data = await r.json();
+    toast(data.message || (data.success ? "Done." : "Failed."), !data.success);
+    if (data.connectors) { busy.delete(cid); render(data.connectors); return; }
+  } catch (e) {
+    toast("Could not reach the JARVIS core.", true);
+  } finally {
+    busy.delete(cid);
+  }
+  load();
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const { act, id } = btn.dataset;
+
+  if (act === "token") {
+    const input = document.querySelector(`[data-token="${id}"]`);
+    const token = (input && input.value || "").trim();
+    if (!token) { toast("Paste a token first.", true); return; }
+    if (input) input.value = "";
+    post(id, "token", { token });
+    return;
+  }
+  if (act === "connect") {
+    const input = document.querySelector(`[data-token="${id}"]`);
+    const token = (input && input.value || "").trim();
+    if (input) input.value = "";
+    post(id, "connect", token ? { token } : {});
+    return;
+  }
+  if (act === "reset") {
+    post(id, "reset", {});
+    return;
+  }
+  post(id, act, {});
+});
+
+$("refresh").addEventListener("click", load);
+
+// ── live updates ─────────────────────────────────────────────────────────
+let sock = null;
+function connectSocket() {
+  try { sock = new WebSocket(WS); } catch { return; }
+  sock.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "connectors") render(msg.connectors);
+    } catch {}
+  };
+  sock.onclose = () => { sock = null; setTimeout(connectSocket, 3000); };
+  sock.onerror = () => { try { sock.close(); } catch {} };
+}
+
+load();
+connectSocket();
+// Poll as a safety net (and to expire a stale QR) — the socket does the rest.
+setInterval(() => { if (!sock || sock.readyState !== 1) load(); }, 8000);
+setInterval(load, 20000);
+</script>
+</body>
+</html>

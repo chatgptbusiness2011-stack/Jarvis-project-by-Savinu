@@ -1,0 +1,86 @@
+﻿# JARVIS CORE DEPENDENCIES
+
+# Web Framework & API
+fastapi
+uvicorn
+python-socketio
+python-multipart
+websockets
+httpx
+aiohttp
+
+# AI & LLM SDKs
+google-genai
+openai
+pydantic
+e2b
+
+# Semantic memory (knowledge graph + local vector search)
+cognee[fastembed]
+
+# Computer Vision & OS Control
+opencv-python
+mediapipe
+pyaudio
+sounddevice
+pillow
+mss
+pyautogui
+pyperclip
+psutil
+
+# Browser Automation
+playwright
+
+# Data & Document Processing
+numpy
+pandas
+openpyxl
+python-docx
+pypdf
+fpdf2
+matplotlib
+
+# Skills & Integrations
+tavily-python
+firecrawl-py
+ddgs
+tqdm
+beautifulsoup4
+slack-sdk
+notion-client
+spotipy
+PyGithub
+pynacl
+python-kasa
+zeroconf
+python-telegram-bot
+discord.py
+segno
+neonize
+
+# Google Workspace
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+
+# Audio & Voice
+edge-tts
+pvporcupine
+
+# UI & Visuals
+customtkinter
+async-tkinter-loop
+tkintermapview
+pywebview
+
+# Utilities & Build
+python-dotenv
+cryptography
+pyinstaller
+build123d
+rich
+prompt_toolkit
+
+# Wireless & Bluetooth
+bleak

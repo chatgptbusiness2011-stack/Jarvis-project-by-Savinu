@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>J.A.R.V.I.S — IDENTITY SCAN</title>
+<link rel="stylesheet" href="hud.css">
+<link rel="stylesheet" href="sub.css">
+<style>
+  .sub-main { flex-direction: row; }
+  #stage {
+    position: relative; flex: 1; min-height: 0;
+    background: #000; border: 1px solid var(--panel-line);
+    overflow: hidden;
+    clip-path: polygon(18px 0, 100% 0, 100% calc(100% - 18px),
+                       calc(100% - 18px) 100%, 0 100%, 0 18px);
+  }
+  #cam, #overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover;
+  }
+  #cam.mirror, #overlay.mirror { transform: scaleX(-1); }
+
+  .ov { position: absolute; pointer-events: none; z-index: 3; }
+  .corner { width: 46px; height: 46px; border: 2px solid var(--cyan); opacity: 0.9;
+            filter: drop-shadow(0 0 6px rgba(0,229,255,0.7)); }
+  .c-tl { top: 14px; left: 14px; border-right: none; border-bottom: none; }
+  .c-tr { top: 14px; right: 14px; border-left: none; border-bottom: none; }
+  .c-bl { bottom: 14px; left: 14px; border-right: none; border-top: none; }
+  .c-br { bottom: 14px; right: 14px; border-left: none; border-top: none; }
+
+  #mode-tag {
+    top: 20px; left: 74px;
+    font-family: var(--font-mono); font-size: 13px; letter-spacing: 3px;
+    color: var(--cyan); text-shadow: 0 0 10px rgba(0,229,255,0.7);
+  }
+  #cam-ts {
+    bottom: 22px; right: 74px; font-family: var(--font-mono);
+    font-size: 11px; letter-spacing: 2px; color: var(--cyan-soft);
+  }
+  #cam-err {
+    inset: 0; display: none; align-items: center; justify-content: center;
+    color: var(--red); font-size: 13px; letter-spacing: 3px; text-align: center;
+    z-index: 5; background: rgba(0,0,0,0.6);
+  }
+
+  #side { width: 265px; display: flex; flex-direction: column; gap: 10px; }
+  .ctl-btn {
+    background: rgba(0,229,255,0.07); color: var(--cyan-soft);
+    border: 1px solid var(--cyan-dim); cursor: pointer;
+    font-family: var(--font-head); font-size: 11px; letter-spacing: 2px;
+    padding: 11px 12px; text-align: left; transition: all 0.2s ease;
+    clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  }
+  .ctl-btn:hover { background: rgba(0,229,255,0.18); }
+  .ctl-btn.on {
+    color: var(--green); border-color: rgba(70,224,140,0.6);
+    background: rgba(70,224,140,0.1);
+  }
+
+  /* ── identity card ── */
+  #idcard {
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    padding: 12px; font-family: var(--font-mono);
+  }
+  #id-name {
+    font-family: var(--font-head); font-size: 16px; letter-spacing: 3px;
+    color: var(--text-dim); transition: all 0.4s ease;
+  }
+  #idcard.ok #id-name { color: var(--green); text-shadow: 0 0 12px rgba(70,224,140,0.6); }
+  #id-status { font-size: 10px; letter-spacing: 2px; color: var(--cyan-soft); margin-top: 4px; }
+  #idcard.ok #id-status { color: var(--green); }
+  #id-meta { font-size: 9px; letter-spacing: 1px; color: var(--text-dim); margin-top: 8px; line-height: 1.9; }
+
+  /* ── live biometric bars ── */
+  #bio {
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    padding: 10px 12px;
+  }
+  .bio-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .bio-lbl {
+    width: 74px; font-family: var(--font-mono); font-size: 9px;
+    letter-spacing: 1px; color: var(--text-dim);
+  }
+  .bio-track { flex: 1; height: 6px; background: rgba(0,229,255,0.08);
+               border: 1px solid rgba(0,229,255,0.2); }
+  .bio-fill { height: 100%; width: 0%; background: var(--cyan);
+              box-shadow: 0 0 8px rgba(0,229,255,0.7); transition: width 0.08s linear; }
+  #pose {
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: 1px;
+    color: var(--cyan-soft); margin-top: 8px; line-height: 1.8;
+  }
+
+  #plog {
+    flex: 1; min-height: 0; overflow-y: auto;
+    background: var(--panel-bg); border: 1px solid var(--panel-line);
+    padding: 8px 10px; font-family: var(--font-mono); font-size: 10px;
+    line-height: 1.7; color: var(--text-dim);
+  }
+  #plog::-webkit-scrollbar { width: 4px; }
+  #plog::-webkit-scrollbar-thumb { background: var(--cyan-dim); }
+  #plog .hl { color: var(--cyan-soft); }
+</style>
+</head>
+<body class="sub">
+  <div class="bg-grid"></div>
+  <div class="scanlines"></div>
+
+  <header class="sub-head">
+    <span class="sh-ico">⊙</span>
+    <h1>IDENTITY SCAN</h1>
+    <span class="sh-status" id="status">LOADING NEURAL NET…</span>
+    <span class="sh-status" id="fps"></span>
+  </header>
+
+  <main class="sub-main">
+    <div id="stage">
+      <video id="cam" class="mirror" autoplay playsinline muted></video>
+      <canvas id="overlay" class="mirror"></canvas>
+      <div class="ov corner c-tl"></div><div class="ov corner c-tr"></div>
+      <div class="ov corner c-bl"></div><div class="ov corner c-br"></div>
+      <div class="ov" id="mode-tag">BIOSCAN // SEARCHING</div>
+      <div class="ov" id="cam-ts"></div>
+      <div class="ov" id="cam-err">⚠ OPTICS OFFLINE<br><br>CAMERA PERMISSION DENIED OR DEVICE BUSY</div>
+    </div>
+
+    <aside id="side">
+      <div id="idcard">
+        <div id="id-name">— UNIDENTIFIED —</div>
+        <div id="id-status">AWAITING SUBJECT</div>
+        <div id="id-meta">
+          MESH NODES: <span id="m-nodes">0</span> / 478<br>
+          TRACK CONFIDENCE: <span id="m-conf">—</span><br>
+          CLEARANCE: <span id="m-clear">—</span><br>
+          FACE SIGNATURE: <span id="m-sig">—</span>
+        </div>
+      </div>
+
+      <div id="bio">
+        <div class="bio-row"><span class="bio-lbl">SMILE</span><div class="bio-track"><div class="bio-fill" id="b-smile"></div></div></div>
+        <div class="bio-row"><span class="bio-lbl">BLINK L</span><div class="bio-track"><div class="bio-fill" id="b-blinkl"></div></div></div>
+        <div class="bio-row"><span class="bio-lbl">BLINK R</span><div class="bio-track"><div class="bio-fill" id="b-blinkr"></div></div></div>
+        <div class="bio-row"><span class="bio-lbl">JAW OPEN</span><div class="bio-track"><div class="bio-fill" id="b-jaw"></div></div></div>
+        <div class="bio-row"><span class="bio-lbl">BROW RAISE</span><div class="bio-track"><div class="bio-fill" id="b-brow"></div></div></div>
+        <div id="pose">YAW — · PITCH — · ROLL —</div>
+      </div>
+
+      <button id="b-rescan" class="ctl-btn">⟳ RESCAN SUBJECT</button>
+      <button id="b-changeface" class="ctl-btn">⛨ CHANGE FACE</button>
+      <button id="b-fallback" class="ctl-btn" style="display:none">🔑 USE PASSWORD INSTEAD</button>
+      <button id="b-mirror" class="ctl-btn on">⇋ MIRROR VIEW: ON</button>
+      <button id="b-snap"   class="ctl-btn">◉ SNAPSHOT</button>
+      <div id="plog"></div>
+    </aside>
+  </main>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+const $ = (id) => document.getElementById(id);
+const log = (t, hl = false) => {
+  const d = document.createElement("div");
+  if (hl) d.className = "hl";
+  d.textContent = "» " + t;
+  $("plog").appendChild(d);
+  while ($("plog").childElementCount > 60) $("plog").firstChild.remove();
+  $("plog").scrollTop = 1e9;
+};
+
+const QP = new URLSearchParams(location.search);
+const DEMO = QP.has("demo");
+const USER = (QP.get("user") || "SAVIN").toUpperCase();
+const MODE = QP.get("mode") || "";        // "" | "enroll" | "verify"
+const API = `${location.protocol}//${location.hostname}:5000`;
+
+/* ── state ── */
+let mirror = true, lm = null, stream = null;
+let state = "SEARCHING";      // SEARCHING | SCANNING | ANALYZING | CONFIRMED
+                              //  | CAPTURING | CHECKING | GRANTED | DENIED | SAVED
+let phaseT = 0;               // seconds inside the current phase
+let lostT = 0;                // seconds since the face vanished
+const SCAN_DUR = 2.4, ANALYZE_DUR = 0.9, LOST_RESET = 0.8;
+
+/* face-signature capture */
+let USERNAME = USER;          // replaced by the logged-in user from /api/face/status
+let sigEnrolled = false;
+let changeReq = false;        // CHANGE FACE was pressed (normal mode)
+let sigSum = null, sigN = 0;
+let attempts = 0, lastScore = null, flowDoneSent = false;
+let poseOk = true;            // head roughly frontal (gate for clean captures)
+const CAP_N = MODE === "verify" ? 25 : 45;
+const captureKind = () => (MODE === "verify" ? "verify" : "enroll");
+
+function flowDone(ok, reason = "") {
+  if (flowDoneSent) return;
+  flowDoneSent = true;
+  log(`face flow finished — ${ok ? "PASS" : "FAIL"}${reason ? " (" + reason + ")" : ""}`, true);
+  try { window.pywebview?.api?.face_flow_done?.(ok, reason); } catch {}
+}
+
+/* ── camera ── */
+async function startCam() {
+  try {
+    if (DEMO) { startDemoFeed(); return; }
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false,
+    });
+    $("cam").srcObject = stream;
+    await $("cam").play();
+    $("cam-err").style.display = "none";
+  } catch {
+    $("cam-err").style.display = "flex";
+    $("status").textContent = "OPTICS FAILED";
+  }
+}
+
+/* ── face landmarker ── */
+async function loadModel() {
+  if (DEMO) { $("status").textContent = "DEMO FEED"; return; }
+  const fileset = await FilesetResolver.forVisionTasks(
+    "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  const localModel = `${location.protocol}//${location.hostname}:5000/models/face_landmarker.task`;
+  const fallback = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+  let modelPath = localModel;
+  try { const r = await fetch(localModel, { method: "HEAD" }); if (!r.ok) modelPath = fallback; }
+  catch { modelPath = fallback; }
+  lm = await FaceLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: modelPath, delegate: "GPU" },
+    runningMode: "VIDEO", numFaces: 1,
+    outputFaceBlendshapes: true,
+    outputFacialTransformationMatrixes: true,
+  });
+  log("face landmarker online — 478 nodes", true);
+  if ($("cam-err").style.display !== "flex")
+    $("status").textContent = "SEARCHING FOR SUBJECT";
+}
+
+const TESS = FaceLandmarker.FACE_LANDMARKS_TESSELATION;
+const CONTOURS = FaceLandmarker.FACE_LANDMARKS_CONTOURS;
+
+/* ── confirm chirp ── */
+let actx = null;
+function confirmSound() {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    for (let i = 0; i < 2; i++) {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = "sine";
+      o.frequency.value = 880 + i * 440;
+      const t0 = actx.currentTime + i * 0.12;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+      o.connect(g).connect(actx.destination);
+      o.start(t0); o.stop(t0 + 0.2);
+    }
+  } catch { /* silent confirm */ }
+}
+
+/* ── drawing ── */
+const ctx = $("overlay").getContext("2d");
+
+function faceBBox(pts, w, h) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of pts) {
+    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x;
+    if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y;
+  }
+  return { x0: x0 * w, y0: y0 * h, x1: x1 * w, y1: y1 * h };
+}
+
+function drawMesh(pts, w, h, revealY, alpha, jitterX = 0) {
+  ctx.save();
+  ctx.translate(jitterX, 0);
+  // tesselation — the fine holographic wire
+  ctx.strokeStyle = `rgba(0,229,255,${(0.15 * alpha).toFixed(3)})`;
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (const { start, end } of TESS) {
+    const a = pts[start], b = pts[end];
+    if (a.y * h > revealY && b.y * h > revealY) continue;
+    ctx.moveTo(a.x * w, a.y * h);
+    ctx.lineTo(b.x * w, b.y * h);
+  }
+  ctx.stroke();
+  // contours — eyes, lips, oval, brows
+  ctx.strokeStyle = `rgba(140,245,255,${(0.75 * alpha).toFixed(3)})`;
+  ctx.lineWidth = 1.4;
+  ctx.shadowColor = "rgba(0,229,255,0.8)";
+  ctx.shadowBlur = 6;
+  ctx.beginPath();
+  for (const { start, end } of CONTOURS) {
+    const a = pts[start], b = pts[end];
+    if (a.y * h > revealY && b.y * h > revealY) continue;
+    ctx.moveTo(a.x * w, a.y * h);
+    ctx.lineTo(b.x * w, b.y * h);
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // node dots (every 4th, above the reveal line)
+  ctx.fillStyle = `rgba(190,250,255,${(0.8 * alpha).toFixed(3)})`;
+  for (let i = 0; i < pts.length; i += 4) {
+    const p = pts[i];
+    if (p.y * h > revealY) continue;
+    ctx.fillRect(p.x * w - 0.8, p.y * h - 0.8, 1.6, 1.6);
+  }
+  ctx.restore();
+}
+
+function drawBrackets(bb, color, label, w) {
+  const pad = 26, L = 30;
+  const x0 = bb.x0 - pad, y0 = bb.y0 - pad, x1 = bb.x1 + pad, y1 = bb.y1 + pad;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0 + L); ctx.lineTo(x0, y0); ctx.lineTo(x0 + L, y0);
+  ctx.moveTo(x1 - L, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + L);
+  ctx.moveTo(x1, y1 - L); ctx.lineTo(x1, y1); ctx.lineTo(x1 - L, y1);
+  ctx.moveTo(x0 + L, y1); ctx.lineTo(x0, y1); ctx.lineTo(x0, y1 - L);
+  ctx.stroke();
+  // label above the box (unmirrored text)
+  const mx = (x0 + x1) / 2, my = y0 - 12;
+  ctx.font = "600 13px 'Consolas', monospace";
+  ctx.fillStyle = color;
+  ctx.shadowBlur = 8;
+  if (mirror) { ctx.translate(mx, my); ctx.scale(-1, 1); ctx.translate(-mx, -my); }
+  ctx.textAlign = "center";
+  ctx.fillText(label, mx, my);
+  ctx.restore();
+}
+
+function drawScanline(bb, prog, w) {
+  const y = bb.y0 - 20 + (bb.y1 - bb.y0 + 40) * prog;
+  const grad = ctx.createLinearGradient(0, y - 36, 0, y);
+  grad.addColorStop(0, "rgba(0,229,255,0)");
+  grad.addColorStop(1, "rgba(0,229,255,0.22)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(bb.x0 - 30, y - 36, bb.x1 - bb.x0 + 60, 36);
+  ctx.strokeStyle = "rgba(190,250,255,0.95)";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "rgba(0,229,255,1)";
+  ctx.shadowBlur = 14;
+  ctx.beginPath();
+  ctx.moveTo(bb.x0 - 30, y); ctx.lineTo(bb.x1 + 30, y);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  return y;
+}
+
+/* ── biometric readouts ── */
+function updateBio(shapes, matrix) {
+  const get = (n) => shapes[n] || 0;
+  const pct = (v) => Math.round(Math.min(1, Math.max(0, v)) * 100) + "%";
+  $("b-smile").style.width = pct((get("mouthSmileLeft") + get("mouthSmileRight")) / 2 * 1.6);
+  $("b-blinkl").style.width = pct(get("eyeBlinkLeft"));
+  $("b-blinkr").style.width = pct(get("eyeBlinkRight"));
+  $("b-jaw").style.width = pct(get("jawOpen") * 1.4);
+  $("b-brow").style.width = pct(get("browInnerUp") * 1.3);
+  if (matrix) {
+    const m = matrix;                       // column-major 4x4
+    const yaw = Math.atan2(m[8], m[10]) * 57.3;
+    const pitch = Math.asin(Math.max(-1, Math.min(1, -m[9]))) * 57.3;
+    const roll = Math.atan2(m[1], m[5]) * 57.3;
+    poseOk = Math.abs(yaw) < 14 && Math.abs(pitch) < 14;
+    $("pose").textContent =
+      `YAW ${yaw.toFixed(0)}° · PITCH ${pitch.toFixed(0)}° · ROLL ${roll.toFixed(0)}°`;
+  } else poseOk = true;                     // no pose data (demo) — don't gate
+}
+
+/* ── face signature ──
+   36 stable mesh keypoints → all 630 pairwise 3D distances,
+   normalized by inter-ocular distance so the vector is invariant
+   to camera distance. Averaged over CAP_N frontal frames; the
+   backend compares against the enrolled vector.                   */
+const KEYPTS = [33, 133, 362, 263, 159, 145, 386, 374,      // eyes
+                70, 105, 107, 336, 334, 300,                 // brows
+                1, 4, 6, 168, 195, 98, 327,                  // nose
+                61, 291, 13, 14, 0, 17,                      // mouth
+                152, 172, 397, 132, 361, 10,                 // jaw + forehead
+                234, 454, 50];                               // cheeks
+function signatureOf(pts) {
+  const P = KEYPTS.map((i) => pts[i]);
+  const iod = Math.hypot(P[0].x - P[3].x, P[0].y - P[3].y,
+                         (P[0].z || 0) - (P[3].z || 0)) || 1e-6;
+  const v = [];
+  for (let i = 0; i < P.length; i++)
+    for (let j = i + 1; j < P.length; j++)
+      v.push(Math.hypot(P[i].x - P[j].x, P[i].y - P[j].y,
+                        (P[i].z || 0) - (P[j].z || 0)) / iod);
+  return v;
+}
+
+async function postJSON(path, body) {
+  const r = await fetch(API + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return r.json();
+}
+
+async function finishCapture(sig) {
+  setState("CHECKING");
+  try {
+    if (captureKind() === "verify") {
+      const r = await postJSON("/api/face/verify", { signature: sig });
+      lastScore = r.score;
+      log(`verify score ${r.score ?? "—"} vs ${r.threshold ?? "—"}`);
+      setState(r.match ? "GRANTED" : "DENIED");
+    } else {
+      const r = await postJSON("/api/face/enroll", { signature: sig });
+      if (r.success) setState("SAVED");
+      else { log("enroll failed: " + (r.error || "unknown")); setState("DENIED"); }
+    }
+  } catch (e) {
+    if (DEMO) {           // no backend on the static test server — use localStorage
+      if (captureKind() === "verify") {
+        const ref = JSON.parse(localStorage.getItem("jarvis_face_sig") || "null");
+        let match = false;
+        if (ref && ref.length === sig.length) {
+          const mean = ref.reduce((s, v) => s + Math.abs(v), 0) / ref.length;
+          lastScore = sig.reduce((s, v, i) => s + Math.abs(v - ref[i]), 0) / ref.length / mean;
+          match = lastScore <= 0.045;
+        }
+        log(`demo verify score ${lastScore === null ? "—" : lastScore.toFixed(4)}`);
+        setState(match ? "GRANTED" : "DENIED");
+      } else {
+        localStorage.setItem("jarvis_face_sig", JSON.stringify(sig));
+        setState("SAVED");
+      }
+    } else {
+      log("face api unreachable: " + e.message);
+      setState("DENIED");
+    }
+  }
+}
+
+/* ── demo face (?demo=1): a slowly bobbing 478-node ellipse cloud ── */
+let demoT0 = null;
+function startDemoFeed() {
+  const dc = document.createElement("canvas");
+  dc.width = 1280; dc.height = 720;
+  const d = dc.getContext("2d");
+  const t0 = performance.now();
+  (function paint() {
+    const t = (performance.now() - t0) / 1000;
+    const g = d.createLinearGradient(0, 0, 0, 720);
+    g.addColorStop(0, "#cfd8dc"); g.addColorStop(1, "#78909c");
+    d.fillStyle = g; d.fillRect(0, 0, 1280, 720);
+    d.fillStyle = "#263238";
+    d.beginPath(); d.arc(640, 330 + Math.sin(t) * 6, 110, 0, 7); d.fill();
+    requestAnimationFrame(paint);
+  })();
+  $("cam").srcObject = dc.captureStream(30);
+  $("cam").play();
+  $("cam-err").style.display = "none";
+  log("demo feed online — synthetic subject", true);
+}
+function demoFaceAt(nowMs) {
+  if (demoT0 === null) demoT0 = nowMs;
+  const t = ((nowMs - demoT0) / 1000) % 12;
+  if (!MODE && t > 9) return null;                 // subject leaves (normal mode only)
+  const cx = 0.5 + Math.sin(t * 0.6) * 0.02, cy = 0.44 + Math.sin(t) * 0.01;
+  const pts = [];
+  for (let i = 0; i < 478; i++) {
+    const ring = (i % 8) / 8, a = (i / 478) * Math.PI * 2 * 7.3;
+    pts.push({ x: cx + Math.cos(a) * 0.075 * (0.35 + ring * 0.65),
+               y: cy + Math.sin(a) * 0.115 * (0.35 + ring * 0.65) });
+  }
+  const shapes = {
+    mouthSmileLeft: 0.3 + 0.3 * Math.sin(t * 1.3),
+    mouthSmileRight: 0.3 + 0.3 * Math.sin(t * 1.3 + 0.2),
+    eyeBlinkLeft: Math.max(0, Math.sin(t * 4) - 0.85) * 6,
+    eyeBlinkRight: Math.max(0, Math.sin(t * 4 + 0.1) - 0.85) * 6,
+    jawOpen: 0.15 + 0.15 * Math.sin(t * 0.8),
+    browInnerUp: 0.2 + 0.2 * Math.sin(t * 0.5),
+  };
+  return { pts, shapes, matrix: null };
+}
+
+/* ── state transitions ── */
+function setState(s) {
+  state = s; phaseT = 0;
+  const tag = { SEARCHING: "BIOSCAN // SEARCHING", SCANNING: "BIOSCAN // SCANNING",
+                ANALYZING: "BIOSCAN // ANALYZING", CONFIRMED: "BIOSCAN // LOCKED",
+                CAPTURING: "BIOSCAN // CAPTURING", CHECKING: "BIOSCAN // CROSS-CHECK",
+                GRANTED: "BIOSCAN // ACCESS GRANTED", DENIED: "BIOSCAN // ACCESS DENIED",
+                SAVED: "BIOSCAN // SIGNATURE STORED" }[s];
+  $("mode-tag").textContent = tag;
+  if (s === "SEARCHING") {
+    $("idcard").classList.remove("ok");
+    $("id-name").textContent = "— UNIDENTIFIED —";
+    $("id-status").textContent = "AWAITING SUBJECT";
+    $("m-conf").textContent = "—"; $("m-clear").textContent = "—";
+    $("status").textContent = "SEARCHING FOR SUBJECT";
+  } else if (s === "SCANNING") {
+    $("id-status").textContent = "SCANNING BIOMETRIC MESH…";
+    $("status").textContent = "SUBJECT ACQUIRED — SCANNING";
+    log("subject acquired — mesh scan started", true);
+  } else if (s === "ANALYZING") {
+    $("id-status").textContent = "CROSS-REFERENCING…";
+    $("status").textContent = "ANALYZING BIOMETRIC SIGNATURE";
+  } else if (s === "CONFIRMED") {
+    $("idcard").classList.add("ok");
+    $("id-name").textContent = USERNAME;
+    $("id-status").textContent = "IDENTITY CONFIRMED";
+    $("m-clear").textContent = "LEVEL 10 — ALL SYSTEMS";
+    $("status").textContent = `WELCOME BACK, ${USERNAME}`;
+    log(`identity confirmed — ${USERNAME}`, true);
+    confirmSound();
+  } else if (s === "CAPTURING") {
+    sigSum = null; sigN = 0;
+    $("id-status").textContent = "CAPTURING FACE SIGNATURE…";
+    $("status").textContent = "HOLD STILL — CAPTURING FACE SIGNATURE";
+    log(`signature capture started (${CAP_N} frames)`, true);
+  } else if (s === "CHECKING") {
+    $("id-status").textContent = captureKind() === "verify"
+      ? "MATCHING AGAINST STORED SIGNATURE…" : "STORING SIGNATURE…";
+  } else if (s === "GRANTED") {
+    $("idcard").classList.add("ok");
+    $("id-name").textContent = USERNAME;
+    $("id-status").textContent = "FACE MATCH — ACCESS GRANTED";
+    $("m-clear").textContent = "LEVEL 10 — ALL SYSTEMS";
+    $("status").textContent = `ACCESS GRANTED — WELCOME, ${USERNAME}`;
+    log(`face verified — access granted`, true);
+    confirmSound();
+  } else if (s === "DENIED") {
+    attempts++;
+    $("idcard").classList.remove("ok");
+    $("id-name").textContent = "— UNVERIFIED —";
+    $("id-status").textContent = `FACE MISMATCH (ATTEMPT ${attempts}/3)`;
+    $("status").textContent = "ACCESS DENIED — FACE DOES NOT MATCH";
+    log(`face mismatch — attempt ${attempts}/3`, true);
+  } else if (s === "SAVED") {
+    changeReq = false;
+    sigEnrolled = true;
+    $("m-sig").textContent = "STORED";
+    $("idcard").classList.add("ok");
+    $("id-name").textContent = USERNAME;
+    $("id-status").textContent = "FACE SIGNATURE STORED";
+    $("status").textContent = "FACE SIGNATURE SAVED — SECURITY ACTIVE";
+    log("face signature stored for " + USERNAME, true);
+    confirmSound();
+  }
+}
+
+/* ── per-frame ── */
+let lastT = performance.now(), frames = 0, prevFrame = performance.now();
+
+function tick(now, dt) {
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const c = $("overlay");
+  if (c.width !== v.videoWidth) { c.width = v.videoWidth; c.height = v.videoHeight; }
+  const w = c.width, h = c.height;
+
+  frames++;
+  if (now - lastT > 1000) { $("fps").textContent = frames + " FPS"; frames = 0; lastT = now; }
+
+  /* detect */
+  let pts = null, shapes = {}, matrix = null;
+  if (DEMO) {
+    const df = demoFaceAt(now);
+    if (df) { pts = df.pts; shapes = df.shapes; }
+  } else if (lm) {
+    const res = lm.detectForVideo(v, now);
+    if (res.faceLandmarks?.length) {
+      pts = res.faceLandmarks[0];
+      const cats = res.faceBlendshapes?.[0]?.categories || [];
+      for (const cat of cats) shapes[cat.categoryName] = cat.score;
+      matrix = res.facialTransformationMatrixes?.[0]?.data || null;
+    }
+  }
+
+  phaseT += dt;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!pts) {
+    lostT += dt;
+    if (lostT > LOST_RESET && state !== "SEARCHING") {
+      setState("SEARCHING");
+      log("subject lost — resetting scan");
+    }
+    $("m-nodes").textContent = "0";
+    return;
+  }
+  lostT = 0;
+  if (state === "SEARCHING") setState("SCANNING");
+
+  const bb = faceBBox(pts, w, h);
+  $("m-nodes").textContent = "478";
+  $("m-conf").textContent = (96.4 + Math.random() * 3.2).toFixed(1) + "%";
+  updateBio(shapes, matrix);
+
+  if (state === "SCANNING") {
+    const prog = Math.min(1, phaseT / SCAN_DUR);
+    const revealY = drawScanline(bb, prog, w);
+    drawMesh(pts, w, h, revealY, 0.95);
+    drawBrackets(bb, "rgba(0,229,255,0.9)", `▶ SCANNING ${(prog * 100).toFixed(0)}%`, w);
+    if (prog >= 1) setState("ANALYZING");
+  } else if (state === "ANALYZING") {
+    // glitchy cross-reference flicker
+    const jit = (Math.random() - 0.5) * 9;
+    const flick = 0.55 + Math.random() * 0.45;
+    drawMesh(pts, w, h, 1e9, flick, jit);
+    drawBrackets(bb, "rgba(255,200,80,0.9)", "◈ CROSS-REFERENCING", w);
+    if (phaseT >= ANALYZE_DUR)
+      setState(MODE || changeReq ? "CAPTURING" : "CONFIRMED");
+  } else if (state === "CONFIRMED") {
+    const pulse = 0.8 + 0.2 * Math.sin(now / 1000 * 2.4);
+    drawMesh(pts, w, h, 1e9, pulse);
+    drawBrackets(bb, "rgba(70,224,140,0.95)", `✓ ${USERNAME} — CONFIRMED`, w);
+  } else if (state === "CAPTURING") {
+    drawMesh(pts, w, h, 1e9, 0.9);
+    if (poseOk) {
+      const sig = signatureOf(pts);
+      if (!sigSum) sigSum = new Float64Array(sig.length);
+      for (let i = 0; i < sig.length; i++) sigSum[i] += sig[i];
+      sigN++;
+    }
+    const prog = sigN / CAP_N;
+    drawBrackets(bb, "rgba(0,229,255,0.95)",
+      poseOk ? `⧖ CAPTURING ${(prog * 100).toFixed(0)}%` : "◎ FACE THE CAMERA", w);
+    // progress arc around the face
+    const cx2 = (bb.x0 + bb.x1) / 2, cy2 = (bb.y0 + bb.y1) / 2;
+    const rr = Math.max(bb.x1 - bb.x0, bb.y1 - bb.y0) / 2 + 46;
+    ctx.save();
+    ctx.strokeStyle = "rgba(190,250,255,0.95)";
+    ctx.lineWidth = 3.5;
+    ctx.shadowColor = "rgba(0,229,255,0.9)";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.arc(cx2, cy2, rr, -Math.PI / 2, -Math.PI / 2 + prog * Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    if (sigN >= CAP_N) {
+      const avg = Array.from(sigSum, (v) => v / sigN);
+      finishCapture(avg);                    // async; moves state to CHECKING
+    }
+  } else if (state === "CHECKING") {
+    const flick = 0.5 + Math.random() * 0.5;
+    drawMesh(pts, w, h, 1e9, flick);
+    drawBrackets(bb, "rgba(255,200,80,0.9)", "◈ MATCHING SIGNATURE", w);
+  } else if (state === "GRANTED") {
+    const pulse = 0.8 + 0.2 * Math.sin(now / 1000 * 2.4);
+    drawMesh(pts, w, h, 1e9, pulse);
+    drawBrackets(bb, "rgba(70,224,140,0.95)", `✓ ACCESS GRANTED — ${USERNAME}`, w);
+    if (phaseT > 1.4) flowDone(true);
+  } else if (state === "DENIED") {
+    drawMesh(pts, w, h, 1e9, 0.5 + Math.random() * 0.3);
+    drawBrackets(bb, "rgba(255,80,80,0.95)", "✗ ACCESS DENIED", w);
+    if (phaseT > 1.5) {
+      if (captureKind() === "verify" && attempts >= 3) flowDone(false);
+      else setState("SCANNING");             // another try
+    }
+  } else if (state === "SAVED") {
+    const pulse = 0.8 + 0.2 * Math.sin(now / 1000 * 2.4);
+    drawMesh(pts, w, h, 1e9, pulse);
+    drawBrackets(bb, "rgba(70,224,140,0.95)", "✓ FACE SIGNATURE STORED", w);
+    if (phaseT > 1.6) {
+      if (MODE === "enroll") flowDone(true);
+      else setState("CONFIRMED");            // change-face done — back to idle
+    }
+  }
+}
+
+function loop() {
+  requestAnimationFrame(loop);
+  const now = performance.now();
+  const dt = Math.min((now - prevFrame) / 1000, 0.05);
+  prevFrame = now;
+  tick(now, dt);
+}
+
+/* debug/testing hooks (harmless in production) */
+window._idscan = () => ({
+  state, phaseT: +phaseT.toFixed(2), lostT: +lostT.toFixed(2),
+  name: $("id-name").textContent, nodes: $("m-nodes").textContent,
+  mode: MODE, sigN, attempts, score: lastScore, enrolled: sigEnrolled,
+  flowDoneSent,
+});
+window._idscanTick = (now, dt) => tick(now, dt);
+
+/* ── controls ── */
+$("b-rescan").addEventListener("click", () => {
+  setState("SEARCHING");
+  log("manual rescan requested", true);
+});
+$("b-changeface").addEventListener("click", () => {
+  changeReq = true;
+  attempts = 0;
+  if (state === "CONFIRMED") setState("CAPTURING");
+  else setState("SEARCHING");
+  log("face change requested — new signature will replace the stored one", true);
+});
+$("b-fallback").addEventListener("click", () => flowDone(false, "fallback"));
+if (MODE) $("b-changeface").style.display = "none";   // gate windows: no re-enroll button
+if (MODE === "verify") $("b-fallback").style.display = "";
+$("b-mirror").addEventListener("click", () => {
+  mirror = !mirror;
+  for (const id of ["cam", "overlay"]) $(id).classList.toggle("mirror", mirror);
+  $("b-mirror").classList.toggle("on", mirror);
+  $("b-mirror").textContent = `⇋ MIRROR VIEW: ${mirror ? "ON" : "OFF"}`;
+});
+$("b-snap").addEventListener("click", () => {
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  const g = c.getContext("2d");
+  if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }
+  g.drawImage(v, 0, 0);
+  g.drawImage($("overlay"), 0, 0);
+  const a = document.createElement("a");
+  a.href = c.toDataURL("image/png");
+  a.download = `jarvis_idscan_${Date.now()}.png`;
+  a.click();
+  log("biometric frame captured");
+});
+
+setInterval(() => {
+  $("cam-ts").textContent = new Date().toLocaleString("en-GB") + " · BIO-01";
+}, 500);
+
+/* ── boot ── */
+await startCam();
+try { await loadModel(); } catch (e) {
+  $("status").textContent = "NEURAL NET FAILED";
+  log("model load failed: " + e.message);
+}
+/* who is logged in + do they have a stored signature */
+try {
+  const s = await (await fetch(`${API}/api/face/status`)).json();
+  if (s.user) USERNAME = String(s.user).toUpperCase();
+  sigEnrolled = !!s.enrolled;
+  $("m-sig").textContent = sigEnrolled ? "STORED" : "NONE";
+} catch {
+  sigEnrolled = DEMO && !!localStorage.getItem("jarvis_face_sig");
+  $("m-sig").textContent = sigEnrolled ? "STORED" : "NONE";
+}
+if (MODE === "enroll") $("status").textContent = "FACE ENROLLMENT — LOOK AT THE CAMERA";
+if (MODE === "verify") $("status").textContent = "SECURITY CHECK — LOOK AT THE CAMERA";
+log("bioscan array calibrated" + (MODE ? ` — ${MODE.toUpperCase()} MODE` : ""), true);
+loop();
+</script>
+</body>
+</html>

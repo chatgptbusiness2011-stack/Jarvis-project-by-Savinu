@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #05060f; }
+      body { font-family: "Inter", sans-serif; color: #fff; }
+      .orb { position: absolute; border-radius: 50%; filter: blur(32px); opacity: .55; }
+      .grid { position: absolute; inset: 0; opacity: .35;
+        background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+                          linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+        background-size: 33px 33px; }
+      .center { position: absolute; inset: 0; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; text-align: center; }
+      .title { font-size: 91px; font-weight: 900; line-height: 1.1;
+        background: linear-gradient(135deg, #ffffff 0%, #0ea5e9 60%, #8b5cf6 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        padding: 0 64px; }
+      .subtitle { font-size: 29px; font-weight: 400; letter-spacing: 5px;
+        text-transform: uppercase; color: rgba(255,255,255,.65); margin-top: 36px; }
+      .rule { height: 4px; width: 194px; border-radius: 2px; margin-top: 31px;
+        background: linear-gradient(90deg, #0ea5e9, #d946ef); }
+      .card { position: absolute; left: 50%; transform: translateX(-50%);
+        width: 669px; font-size: 34px; font-weight: 600;
+        background: rgba(255,255,255,.05); backdrop-filter: blur(18px);
+        border: 1px solid rgba(255,255,255,.09); border-radius: 31px;
+        padding: 40px 54px;
+        box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+      .card .num { font-weight: 900; margin-right: 31px; }
+      .outro-title { font-size: 77px; font-weight: 900;
+        background: linear-gradient(135deg, #0ea5e9, #d946ef);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="fallback-fix-test" data-start="0" data-duration="8"
+         data-width="1080" data-height="1920"
+         style="position:relative; width:1080px; height:1920px;
+                background: linear-gradient(135deg, #0f0c29 0%, #1a1747 50%, #0b0d21 100%);">
+      <audio id="voiceover" class="clip" data-start="0" data-duration="8" data-track-index="11" data-volume="1.0" src="assets/e2e-test-aviation_voiceover.wav"></audio>
+      <div id="bg-grid" class="clip grid" data-start="0" data-duration="8" data-track-index="0"></div>
+      <div id="orb1" class="clip orb" data-start="0" data-duration="8" data-track-index="1"
+           style="width:453px;height:453px;top:-12%;right:-8%;
+                  background: radial-gradient(circle, #6366f155 0%, transparent 70%);"></div>
+      <div id="orb2" class="clip orb" data-start="0" data-duration="8" data-track-index="2"
+           style="width:324px;height:324px;bottom:-10%;left:-6%;
+                  background: radial-gradient(circle, #d946ef44 0%, transparent 70%);"></div>
+
+      <div id="intro" class="clip center" data-start="0" data-duration="2.00" data-track-index="3">
+        <div class="title" id="intro-title">Electric Aviation</div>
+        <div class="rule" id="intro-rule"></div>
+        <div class="subtitle" id="intro-sub">The future takes flight</div>
+      </div>
+
+      <div id="card0" class="clip card" data-start="2.00" data-duration="4.24" data-track-index="4" style="top:18.0%"><span class="num" style="color:#0ea5e9">01</span>Zero emissions by design</div><div id="card1" class="clip card" data-start="3.41" data-duration="2.83" data-track-index="5" style="top:39.33333333333333%"><span class="num" style="color:#6366f1">02</span>70% quieter than jets</div><div id="card2" class="clip card" data-start="4.83" data-duration="1.41" data-track-index="6" style="top:60.666666666666664%"><span class="num" style="color:#8b5cf6">03</span>First routes flying in 2026</div>
+
+      <div id="outro" class="clip center" data-start="6.24" data-duration="1.76" data-track-index="10">
+        <div class="outro-title">Electric Aviation</div>
+        <div class="subtitle">The future takes flight</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#intro-title", { opacity: 0, y: 70, scale: 0.92, duration: 1.0, ease: "power3.out" }, 0.1);
+      tl.from("#intro-rule", { scaleX: 0, duration: 0.8, ease: "power2.out" }, 0.6);
+      tl.from("#intro-sub", { opacity: 0, y: 24, duration: 0.8 }, 0.8);
+      tl.to("#orb1", { x: -64, y: 43, duration: 8, ease: "none" }, 0);
+      tl.to("#orb2", { x: 54, y: -32, duration: 8, ease: "none" }, 0);
+      tl.from("#card0", { opacity: 0, x: 60, duration: 0.7, ease: "power3.out" }, 2.00);
+      tl.from("#card1", { opacity: 0, x: -60, duration: 0.7, ease: "power3.out" }, 3.41);
+      tl.from("#card2", { opacity: 0, x: 60, duration: 0.7, ease: "power3.out" }, 4.83);
+      tl.from("#outro", { opacity: 0, scale: 0.9, duration: 0.8, ease: "power3.out" }, 6.24);
+      window.__timelines["fallback-fix-test"] = tl;
+    </script>
+  </body>
+</html>

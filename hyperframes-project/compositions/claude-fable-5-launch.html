@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: #05060f; }
+      body { font-family: "Inter", sans-serif; color: #fff; }
+      .orb { position: absolute; border-radius: 50%; filter: blur(57px); opacity: .55; }
+      .grid { position: absolute; inset: 0; opacity: .35;
+        background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px),
+                          linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px);
+        background-size: 59px 59px; }
+      .center { position: absolute; inset: 0; display: flex; flex-direction: column;
+                 align-items: center; justify-content: center; text-align: center; }
+      .title { font-size: 91px; font-weight: 900; line-height: 1.1;
+        background: linear-gradient(135deg, #ffffff 0%, #0A0A0A 60%, #FFA500 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+        padding: 0 115px; }
+      .subtitle { font-size: 29px; font-weight: 400; letter-spacing: 5px;
+        text-transform: uppercase; color: rgba(255,255,255,.65); margin-top: 36px; }
+      .rule { height: 4px; width: 345px; border-radius: 2px; margin-top: 31px;
+        background: linear-gradient(90deg, #0A0A0A, #8B4513); }
+      .card { position: absolute; left: 50%; transform: translateX(-50%);
+        width: 1190px; font-size: 34px; font-weight: 600;
+        background: rgba(255,255,255,.05); backdrop-filter: blur(18px);
+        border: 1px solid rgba(255,255,255,.09); border-radius: 31px;
+        padding: 40px 54px;
+        box-shadow: 0 18px 50px rgba(0,0,0,.35); }
+      .card .num { font-weight: 900; margin-right: 31px; }
+      .outro-title { font-size: 77px; font-weight: 900;
+        background: linear-gradient(135deg, #0A0A0A, #8B4513);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="claude-fable-5-launch" data-start="0" data-duration="30"
+         data-width="1920" data-height="1080"
+         style="position:relative; width:1920px; height:1080px;
+                background: linear-gradient(135deg, #0f0c29 0%, #1a1747 50%, #0b0d21 100%);">
+      <audio id="voiceover" class="clip" data-start="0" data-duration="30" data-track-index="11" data-volume="1.0" src="assets/claude-fable-5-launch_voiceover.wav"></audio>
+      <div id="bg-grid" class="clip grid" data-start="0" data-duration="30" data-track-index="0"></div>
+      <div id="orb1" class="clip orb" data-start="0" data-duration="30" data-track-index="1"
+           style="width:806px;height:806px;top:-12%;right:-8%;
+                  background: radial-gradient(circle, #FFBF0055 0%, transparent 70%);"></div>
+      <div id="orb2" class="clip orb" data-start="0" data-duration="30" data-track-index="2"
+           style="width:576px;height:576px;bottom:-10%;left:-6%;
+                  background: radial-gradient(circle, #8B451344 0%, transparent 70%);"></div>
+
+      <div id="intro" class="clip center" data-start="0" data-duration="4.00" data-track-index="3">
+        <div class="title" id="intro-title">Fable 5 Launch</div>
+        <div class="rule" id="intro-rule"></div>
+        <div class="subtitle" id="intro-sub">Next-Gen Intelligence for Modern Work</div>
+      </div>
+
+      <div id="card0" class="clip card" data-start="4.00" data-duration="22.00" data-track-index="4" style="top:18.0%"><span class="num" style="color:#0A0A0A">01</span>50% longer autonomous work duration vs. previous models</div><div id="card1" class="clip card" data-start="9.50" data-duration="16.50" data-track-index="5" style="top:34.0%"><span class="num" style="color:#FFBF00">02</span>Leads all major AI benchmarks (FrontierCode, software engineering, research)</div><div id="card2" class="clip card" data-start="15.00" data-duration="11.00" data-track-index="6" style="top:50.0%"><span class="num" style="color:#FFA500">03</span>Dual-domain capabilities: code/engineering (left) + science/research (right)</div><div id="card3" class="clip card" data-start="20.50" data-duration="5.50" data-track-index="7" style="top:66.0%"><span class="num" style="color:#8B4513">04</span>Available now via Claude.ai with instant access</div>
+
+      <div id="outro" class="clip center" data-start="26.00" data-duration="4.00" data-track-index="10">
+        <div class="outro-title">Fable 5 Launch</div>
+        <div class="subtitle">Next-Gen Intelligence for Modern Work</div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.from("#intro-title", { opacity: 0, y: 70, scale: 0.92, duration: 1.0, ease: "power3.out" }, 0.1);
+      tl.from("#intro-rule", { scaleX: 0, duration: 0.8, ease: "power2.out" }, 0.6);
+      tl.from("#intro-sub", { opacity: 0, y: 24, duration: 0.8 }, 0.8);
+      tl.to("#orb1", { x: -115, y: 76, duration: 30, ease: "none" }, 0);
+      tl.to("#orb2", { x: 96, y: -57, duration: 30, ease: "none" }, 0);
+      tl.from("#card0", { opacity: 0, x: 60, duration: 0.7, ease: "power3.out" }, 4.00);
+      tl.from("#card1", { opacity: 0, x: -60, duration: 0.7, ease: "power3.out" }, 9.50);
+      tl.from("#card2", { opacity: 0, x: 60, duration: 0.7, ease: "power3.out" }, 15.00);
+      tl.from("#card3", { opacity: 0, x: -60, duration: 0.7, ease: "power3.out" }, 20.50);
+      tl.from("#outro", { opacity: 0, scale: 0.9, duration: 0.8, ease: "power3.out" }, 26.00);
+      window.__timelines["claude-fable-5-launch"] = tl;
+    </script>
+  </body>
+</html>

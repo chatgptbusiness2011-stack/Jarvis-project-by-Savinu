@@ -1,0 +1,1518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>J.A.R.V.I.S — BUSINESS BUILDER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ═══════════════════════ CORE THEME ═══════════════════════ */
+:root{
+  --bg:#04070c; --bg2:#060b13; --panel:#0a121dcc; --panel-solid:#0a121d;
+  --line:#12314055; --line2:#1b4a5e88;
+  --cyan:#39d2f0; --cyan-dim:#1a7d94; --cyan-glow:#39d2f066;
+  --gold:#f0b429; --gold-dim:#8a6717; --gold-glow:#f0b42955;
+  --green:#3ce8a4; --red:#ff5470; --violet:#a78bfa; --orange:#ff9f43;
+  --txt:#cfe9f2; --txt-dim:#6d93a3; --txt-faint:#3d5b68;
+  --mono:'Share Tech Mono',monospace; --disp:'Rajdhani',sans-serif; --ui:'Inter',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--txt);font-family:var(--ui);font-size:13px;
+  background-image:radial-gradient(1200px 700px at 70% -10%,#0a1e2a55 0%,transparent 60%),
+                   radial-gradient(900px 600px at -10% 110%,#0a15251f 0%,transparent 55%);}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:999;
+  background:repeating-linear-gradient(0deg,transparent 0 2px,#00000012 2px 4px);opacity:.35}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:#173042;border-radius:4px}
+::-webkit-scrollbar-track{background:transparent}
+button{font-family:var(--disp);cursor:pointer}
+input,textarea,select{font-family:var(--ui);color:var(--txt);background:#08101b;
+  border:1px solid var(--line2);border-radius:6px;padding:8px 10px;outline:none;font-size:13px}
+input:focus,textarea:focus{border-color:var(--cyan-dim);box-shadow:0 0 0 2px #39d2f01a}
+.hidden{display:none!important}
+
+/* ═══════════════════════ LAYOUT ═══════════════════════ */
+#app{display:grid;grid-template-rows:52px 1fr;grid-template-columns:210px 1fr 400px;height:100vh}
+header{grid-column:1/4;display:flex;align-items:center;gap:14px;padding:0 16px;
+  border-bottom:1px solid var(--line);background:#050a11ee;backdrop-filter:blur(8px);z-index:20}
+#logo{font-family:var(--disp);font-weight:700;font-size:16px;letter-spacing:3px;color:#eaffff;
+  display:flex;align-items:center;gap:10px;white-space:nowrap}
+#logo .orb{width:22px;height:22px;border-radius:50%;position:relative;
+  background:radial-gradient(circle at 35% 35%,#ffe9b0,var(--gold) 55%,#5c4408 100%);
+  box-shadow:0 0 14px var(--gold-glow),0 0 40px var(--gold-glow);animation:orbPulse 3s infinite}
+@keyframes orbPulse{50%{box-shadow:0 0 22px var(--gold-glow),0 0 60px var(--gold-glow)}}
+#logo small{color:var(--gold);font-size:10px;letter-spacing:4px;font-weight:600}
+#biz-switch{font-family:var(--disp);font-size:14px;font-weight:600;letter-spacing:1px;
+  background:#0a141f;border:1px solid var(--line2);color:var(--txt);border-radius:7px;
+  padding:6px 12px;max-width:260px;cursor:pointer}
+#phase-badge{font-family:var(--mono);font-size:10px;letter-spacing:2px;padding:5px 12px;
+  border-radius:20px;border:1px solid;text-transform:uppercase}
+.ph-running{color:var(--green);border-color:#3ce8a444;background:#3ce8a410;
+  animation:phGlow 2.4s infinite}
+@keyframes phGlow{50%{box-shadow:0 0 14px #3ce8a433}}
+.ph-paused{color:var(--orange);border-color:#ff9f4344;background:#ff9f4310}
+.ph-plan{color:var(--cyan);border-color:#39d2f044;background:#39d2f010}
+.ph-hiring{color:var(--violet);border-color:#a78bfa44;background:#a78bfa10}
+.hspacer{flex:1}
+.hbtn{background:#0a141f;border:1px solid var(--line2);color:var(--txt-dim);border-radius:7px;
+  padding:7px 14px;font-size:11px;letter-spacing:1.5px;font-weight:600;transition:.2s}
+.hbtn:hover{color:var(--cyan);border-color:var(--cyan-dim)}
+.hbtn.warn:hover{color:var(--orange);border-color:var(--orange)}
+#ws-dot{width:8px;height:8px;border-radius:50%;background:var(--red);transition:.3s}
+#ws-dot.on{background:var(--green);box-shadow:0 0 8px var(--green)}
+
+/* nav rail */
+nav{border-right:1px solid var(--line);background:#05090fdd;padding:14px 10px;display:flex;
+  flex-direction:column;gap:4px}
+.nav-item{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:8px;
+  color:var(--txt-dim);font-family:var(--disp);font-weight:600;font-size:13px;letter-spacing:1.5px;
+  cursor:pointer;border:1px solid transparent;transition:.18s;position:relative}
+.nav-item .ico{font-size:16px;width:20px;text-align:center}
+.nav-item:hover{color:var(--txt);background:#0c1622}
+.nav-item.active{color:var(--cyan);background:#0b1a26;border-color:#39d2f022}
+.nav-item.active::before{content:"";position:absolute;left:-10px;top:20%;bottom:20%;width:2px;
+  background:var(--cyan);box-shadow:0 0 8px var(--cyan)}
+.nav-item .bubble{margin-left:auto;background:var(--cyan);color:#04222e;border-radius:9px;
+  font-size:10px;font-family:var(--mono);padding:1px 7px;min-width:18px;text-align:center}
+.nav-item .bubble.gold{background:var(--gold)}
+#nav-foot{margin-top:auto;font-family:var(--mono);font-size:9px;color:var(--txt-faint);
+  letter-spacing:1px;padding:10px;line-height:1.9;border-top:1px solid var(--line)}
+
+/* main */
+main{position:relative;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+nav{min-height:0}
+.section{position:absolute;inset:0;overflow-y:auto;padding:20px 24px;display:none}
+.section.on{display:block;animation:secIn .3s ease}
+@keyframes secIn{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+.sec-title{font-family:var(--disp);font-size:19px;font-weight:700;letter-spacing:3px;color:#eaffff;
+  display:flex;align-items:center;gap:12px;margin-bottom:4px}
+.sec-title .ln{flex:1;height:1px;background:linear-gradient(90deg,var(--line2),transparent)}
+.sec-sub{color:var(--txt-dim);font-size:12px;margin-bottom:18px;letter-spacing:.4px}
+
+/* chat panel */
+#chatpane{border-left:1px solid var(--line);background:#05090fdd;display:flex;flex-direction:column;
+  min-width:0;min-height:0;overflow:hidden}
+
+/* ═══════════════════════ ONBOARDING ═══════════════════════ */
+#onboard{position:absolute;inset:0;z-index:15;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(800px 500px at 50% 30%,#0a1a2688,transparent 70%),var(--bg)}
+#onboard .inner{width:min(680px,90%);text-align:center}
+#onboard h1{font-family:var(--disp);font-size:34px;font-weight:700;letter-spacing:6px;color:#eaffff;
+  text-shadow:0 0 30px #39d2f044}
+#onboard h1 b{color:var(--gold);text-shadow:0 0 30px var(--gold-glow)}
+#onboard .tag{font-family:var(--mono);color:var(--txt-dim);font-size:11px;letter-spacing:3px;margin:10px 0 30px}
+#found-box{background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:22px;
+  box-shadow:0 20px 60px #00000066,inset 0 1px 0 #ffffff08}
+#found-box textarea{width:100%;height:110px;resize:none;font-size:14px;line-height:1.6;background:#060d16}
+#found-actions{display:flex;align-items:center;margin-top:14px;gap:10px}
+#found-hint{font-size:11px;color:var(--txt-faint);text-align:left;flex:1}
+.btn-gold{background:linear-gradient(180deg,#ffd970,var(--gold));color:#231803;border:none;
+  border-radius:8px;padding:12px 26px;font-size:14px;font-weight:700;letter-spacing:2px;
+  box-shadow:0 4px 24px var(--gold-glow);transition:.2s}
+.btn-gold:hover{transform:translateY(-1px);box-shadow:0 8px 34px var(--gold-glow)}
+.btn-gold:disabled{opacity:.5;transform:none;cursor:wait}
+.btn-cyan{background:linear-gradient(180deg,#66e0f8,#1a9cb8);color:#03222c;border:none;border-radius:8px;
+  padding:10px 22px;font-size:13px;font-weight:700;letter-spacing:1.5px;box-shadow:0 4px 20px #39d2f033;transition:.2s}
+.btn-cyan:hover{transform:translateY(-1px)}
+.btn-ghost{background:transparent;border:1px solid var(--line2);color:var(--txt-dim);border-radius:8px;
+  padding:9px 18px;font-size:12px;font-weight:600;letter-spacing:1px;transition:.2s}
+.btn-ghost:hover{color:var(--txt);border-color:var(--cyan-dim)}
+#biz-cards{margin-top:26px;display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto}
+.biz-card{display:flex;align-items:center;gap:14px;text-align:left;background:#08101acc;
+  border:1px solid var(--line);border-radius:10px;padding:13px 16px;cursor:pointer;transition:.2s}
+.biz-card:hover{border-color:var(--cyan-dim);background:#0a1622}
+.biz-card .nm{font-family:var(--disp);font-weight:700;font-size:15px;letter-spacing:1px;color:#eaffff}
+.biz-card .meta{font-family:var(--mono);font-size:10px;color:var(--txt-dim);margin-top:3px;letter-spacing:1px}
+.biz-card .ph{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:2px;padding:4px 10px;border-radius:12px;border:1px solid}
+.biz-card .del{background:none;border:none;color:var(--txt-faint);font-size:14px;padding:4px 6px}
+.biz-card .del:hover{color:var(--red)}
+
+/* ═══════════════════════ PLAN / HIRING ═══════════════════════ */
+.stage-wrap{max-width:860px;margin:0 auto;padding-bottom:40px}
+.stage-head{text-align:center;margin:14px 0 26px}
+.stage-head .step-dots{display:flex;justify-content:center;gap:34px;margin-bottom:22px;font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--txt-faint)}
+.sdot{display:flex;flex-direction:column;align-items:center;gap:7px}
+.sdot i{width:11px;height:11px;border-radius:50%;background:#122430;border:1px solid var(--line2);font-style:normal}
+.sdot.done i{background:var(--green);border-color:var(--green);box-shadow:0 0 8px #3ce8a466}
+.sdot.now i{background:var(--gold);border-color:var(--gold);box-shadow:0 0 10px var(--gold-glow);animation:orbPulse 2s infinite}
+.sdot.now{color:var(--gold)}
+.stage-head h2{font-family:var(--disp);font-size:24px;font-weight:700;letter-spacing:3px;color:#eaffff}
+.stage-head p{color:var(--txt-dim);margin-top:6px;font-size:12.5px}
+.glass{background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:18px;
+  box-shadow:0 12px 40px #00000055,inset 0 1px 0 #ffffff07}
+.plan-name-row{display:flex;gap:12px;margin-bottom:14px}
+.plan-name-row input{flex:1;font-family:var(--disp);font-size:17px;font-weight:700;letter-spacing:1px}
+#plan-summary{width:100%;height:74px;resize:vertical;line-height:1.55;font-size:12.5px;color:var(--txt-dim)}
+.plan-steps{margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.pstep{display:flex;gap:10px;align-items:flex-start;background:#08111b;border:1px solid var(--line);
+  border-radius:9px;padding:10px 12px;transition:.2s}
+.pstep:hover{border-color:var(--line2)}
+.pstep .num{font-family:var(--mono);color:var(--gold);font-size:11px;padding-top:8px;width:22px;text-align:right}
+.pstep textarea{flex:1;background:transparent;border:none;resize:none;padding:6px 4px;font-size:13px;line-height:1.5;min-height:34px}
+.pstep .rm{background:none;border:none;color:var(--txt-faint);font-size:15px;padding:6px}
+.pstep .rm:hover{color:var(--red)}
+.stage-actions{display:flex;justify-content:center;gap:14px;margin-top:26px}
+/* hiring cards */
+.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px;margin-top:6px}
+.cand{background:var(--panel);border:1px solid var(--line2);border-radius:12px;padding:16px;position:relative;overflow:hidden}
+.cand::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--violet),transparent);opacity:.6}
+.cand-top{display:flex;gap:12px;align-items:center;margin-bottom:10px}
+.cand-ava{width:46px;height:46px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+  font-size:22px;background:radial-gradient(circle at 35% 30%,#1c3a4d,#0a1a26);border:1px solid var(--line2);color:var(--cyan)}
+.cand input.nm{font-family:var(--disp);font-weight:700;font-size:16px;background:transparent;border:none;padding:2px 4px;width:100%;letter-spacing:1px}
+.cand input.tt{font-size:11px;color:var(--violet);background:transparent;border:none;padding:2px 4px;width:100%;letter-spacing:1.5px;text-transform:uppercase;font-family:var(--mono)}
+.cand textarea.ms{width:100%;background:#08111b;border:1px solid var(--line);font-size:12px;color:var(--txt-dim);
+  height:56px;resize:none;line-height:1.5;margin-top:4px}
+.cand .mrow{display:flex;align-items:center;gap:8px;margin-top:10px}
+.cand .mrow label{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--txt-faint)}
+.cand select{flex:1;font-size:11px;font-family:var(--mono);padding:6px 8px}
+.drafting-orb{width:120px;height:120px;margin:60px auto 26px;border-radius:50%;position:relative;
+  background:radial-gradient(circle at 35% 35%,#ffe9b0,var(--gold) 50%,#3a2c05);
+  box-shadow:0 0 60px var(--gold-glow),0 0 140px var(--gold-glow);animation:draftPulse 1.8s infinite}
+@keyframes draftPulse{50%{transform:scale(1.06);box-shadow:0 0 90px var(--gold-glow),0 0 200px var(--gold-glow)}}
+.drafting-ring{position:absolute;inset:-26px;border-radius:50%;border:1px dashed #f0b42955;animation:spin 9s linear infinite}
+.drafting-ring.r2{inset:-48px;animation-duration:16s;animation-direction:reverse;border-color:#39d2f033}
+@keyframes spin{to{transform:rotate(360deg)}}
+.drafting-txt{text-align:center;font-family:var(--mono);letter-spacing:3px;font-size:11px;color:var(--gold)}
+.drafting-sub{text-align:center;color:var(--txt-dim);font-size:12px;margin-top:10px}
+
+/* ═══════════════════════ HEADQUARTERS ═══════════════════════ */
+#hq-stage{position:relative;height:calc(100% - 90px);min-height:420px;border:1px solid var(--line);
+  border-radius:14px;background:
+   radial-gradient(700px 420px at 50% 42%,#0a1c2933,transparent 70%),
+   linear-gradient(#0a141f22 1px,transparent 1px),linear-gradient(90deg,#0a141f22 1px,transparent 1px);
+  background-size:auto,34px 34px,34px 34px;overflow:hidden auto}
+#hq-svg{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+#hq-nodes{position:relative}
+.agent-node{position:absolute;width:150px;margin-left:-75px;text-align:center;cursor:pointer;
+  transition:transform .25s;z-index:3;min-width:0}
+.agent-node:hover{transform:translateY(-3px)}
+.a-orb{width:64px;height:64px;margin:0 auto;border-radius:50%;position:relative;
+  display:flex;align-items:center;justify-content:center;font-size:26px;
+  background:radial-gradient(circle at 35% 30%,#173648,#081420 70%);
+  border:1.5px solid var(--line2);color:var(--cyan);transition:.3s}
+.agent-node.lead .a-orb{width:86px;height:86px;font-size:34px;color:#231803;
+  background:radial-gradient(circle at 35% 30%,#ffe9b0,var(--gold) 58%,#7a5a10);
+  border-color:#f0b429aa;box-shadow:0 0 30px var(--gold-glow),0 0 90px #f0b42922}
+.a-orb .ring{position:absolute;inset:-8px;border-radius:50%;border:1px dashed #2a5a7050;animation:spin 14s linear infinite}
+.agent-node.lead .ring{border-color:#f0b42955;inset:-10px}
+.agent-node.working .a-orb{border-color:var(--cyan);box-shadow:0 0 24px #39d2f044,0 0 70px #39d2f018}
+.agent-node.working .ring{border-style:solid;border-color:#39d2f077;animation-duration:3.2s}
+.agent-node.blockedst .a-orb{border-color:#ff547077;box-shadow:0 0 20px #ff547033}
+.a-name{font-family:var(--disp);font-weight:700;font-size:15px;letter-spacing:1.5px;margin-top:9px;
+  color:#eaffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agent-node.lead .a-name{color:var(--gold)}
+.a-title{font-family:var(--mono);font-size:8.5px;letter-spacing:1.2px;color:var(--txt-dim);
+  text-transform:uppercase;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  padding:0 2px}
+.a-status{font-family:var(--mono);font-size:9px;letter-spacing:1px;margin-top:6px;padding:3px 10px;
+  border-radius:10px;display:inline-block;border:1px solid transparent}
+.st-idle{color:var(--txt-faint);border-color:#1b2f3c}
+.st-working{color:var(--cyan);border-color:#39d2f033;background:#39d2f00d;animation:blink 1.6s infinite}
+.st-paused{color:var(--orange);border-color:#ff9f4333}
+.st-blocked{color:var(--red);border-color:#ff547033}
+@keyframes blink{50%{opacity:.55}}
+.a-model{margin-top:7px;font-family:var(--mono);font-size:8.5px;letter-spacing:.6px;background:#08121c;
+  border:1px solid var(--line2);border-radius:20px;color:var(--txt-dim);padding:4px 9px;max-width:100%;
+  appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center;cursor:pointer;transition:.2s}
+.a-model:hover{color:var(--cyan);border-color:var(--cyan-dim)}
+.agent-node.lead .a-model{border-color:#f0b42944;color:var(--gold)}
+.agent-node.lead .a-model:hover{border-color:var(--gold)}
+.a-task-chip{margin-top:6px;display:inline-block;max-width:145px;font-size:9.5px;color:var(--txt-dim);
+  background:#0a161f;border:1px solid var(--line);border-radius:8px;padding:4px 9px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hq-stats{display:flex;gap:12px;margin-bottom:14px}
+.stat{flex:1 1 0;min-width:0;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;padding:12px 16px;overflow:hidden}
+.stat .v{font-family:var(--disp);font-size:22px;font-weight:700;color:#eaffff;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .v.gold{color:var(--gold)} .stat .v.cy{color:var(--cyan)} .stat .v.gr{color:var(--green)}
+.stat .l{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--txt-faint);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* agent drawer */
+#agent-drawer{position:absolute;top:0;right:0;bottom:0;width:340px;background:#070e17f2;
+  border-left:1px solid var(--line2);z-index:8;transform:translateX(105%);transition:transform .3s ease;
+  display:flex;flex-direction:column;backdrop-filter:blur(10px)}
+#agent-drawer.open{transform:none}
+#ad-head{padding:18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
+#ad-body{flex:1;overflow-y:auto;padding:16px 18px}
+.ad-sec{font-family:var(--mono);font-size:9px;letter-spacing:2.5px;color:var(--txt-faint);margin:16px 0 8px}
+.ad-task{background:#0a141f;border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:7px;font-size:12px}
+.ad-task .tt{font-weight:600;color:var(--txt)}
+.ad-task .st{font-family:var(--mono);font-size:9px;letter-spacing:1px;margin-top:4px}
+.ad-log{font-family:var(--mono);font-size:10px;color:var(--txt-dim);line-height:2;border-left:1px solid var(--line2);padding-left:12px}
+
+/* ═══════════════════════ TASKS (kanban) ═══════════════════════ */
+#stuck-banner{display:none;align-items:center;gap:12px;background:#1a0f0a88;border:1px solid #ff9f4344;
+  border-radius:10px;padding:11px 16px;margin-bottom:14px;color:var(--orange);font-size:12px}
+#stuck-banner button{margin-left:auto}
+#kanban{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;align-items:start}
+.kcol{background:#070d15aa;border:1px solid var(--line);border-radius:12px;min-height:200px;padding:12px}
+.kcol-head{display:flex;align-items:center;gap:8px;font-family:var(--disp);font-weight:700;
+  font-size:12px;letter-spacing:2px;margin-bottom:4px}
+.kcol-head .dot{width:8px;height:8px;border-radius:50%}
+.kcol-head .cnt{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--txt-faint)}
+.kcol-sub{font-size:10px;color:var(--txt-faint);margin-bottom:12px;letter-spacing:.3px}
+.kcard{background:#0b1520;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:9px;
+  cursor:pointer;transition:.2s;position:relative}
+.kcard:hover{border-color:var(--cyan-dim);transform:translateY(-1px)}
+.kcard .kid{font-family:var(--mono);font-size:8.5px;color:var(--txt-faint);letter-spacing:1px}
+.kcard .kt{font-weight:600;font-size:12.5px;margin:5px 0;line-height:1.4;color:#dff2f9}
+.kcard .kd{font-size:11px;color:var(--txt-dim);line-height:1.45;max-height:48px;overflow:hidden}
+.kcard .kfoot{display:flex;align-items:center;margin-top:9px;gap:7px}
+.kass{font-family:var(--mono);font-size:9px;color:var(--cyan);background:#39d2f00d;
+  border:1px solid #39d2f022;padding:2px 8px;border-radius:9px;letter-spacing:1px}
+.ktime{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--txt-faint)}
+.kcard.working::before{content:"";position:absolute;left:0;top:10%;bottom:10%;width:2px;background:var(--cyan);box-shadow:0 0 8px var(--cyan);animation:blink 1.5s infinite}
+.kcard.blocked{border-color:#ff547044}
+.kbadge{font-family:var(--mono);font-size:8px;letter-spacing:1px;padding:2px 7px;border-radius:8px}
+.kb-rev{color:var(--violet);background:#a78bfa11;border:1px solid #a78bfa33}
+.kb-blocked{color:var(--red);background:#ff547011;border:1px solid #ff547033}
+/* task modal */
+.modal-bg{position:fixed;inset:0;background:#02050add;z-index:60;display:flex;align-items:center;
+  justify-content:center;backdrop-filter:blur(4px)}
+.modal{width:min(560px,92%);background:var(--panel-solid);border:1px solid var(--line2);border-radius:14px;
+  padding:22px;box-shadow:0 30px 90px #000000aa;max-height:84vh;overflow-y:auto}
+.modal h3{font-family:var(--disp);letter-spacing:2px;font-size:17px;margin-bottom:16px;color:#eaffff}
+.modal .frow{margin-bottom:12px}
+.modal label{display:block;font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--txt-faint);margin-bottom:6px}
+.modal input,.modal textarea,.modal select{width:100%}
+.modal textarea{height:100px;resize:vertical;line-height:1.5}
+.modal .macts{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+
+/* ═══════════════════════ INBOX ═══════════════════════ */
+#inbox-list{display:flex;flex-direction:column;gap:9px;max-width:900px}
+.mail{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:14px 16px;transition:.2s}
+.mail:hover{border-color:var(--line2)}
+.mail-head{display:flex;align-items:center;gap:9px;margin-bottom:7px;flex-wrap:wrap}
+.mchip{font-family:var(--mono);font-size:9.5px;letter-spacing:1px;padding:3px 10px;border-radius:10px;border:1px solid}
+.mc-lead{color:var(--gold);border-color:#f0b42933;background:#f0b42908}
+.mc-agent{color:var(--cyan);border-color:#39d2f033;background:#39d2f008}
+.mc-founder{color:var(--green);border-color:#3ce8a433;background:#3ce8a408}
+.m-arrow{color:var(--txt-faint);font-size:11px}
+.m-kind{font-family:var(--mono);font-size:8px;letter-spacing:2px;padding:2px 8px;border-radius:8px;text-transform:uppercase}
+.mk-review{color:var(--violet);background:#a78bfa14}
+.mk-alert{color:var(--red);background:#ff547014}
+.m-time{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--txt-faint)}
+.m-subj{font-weight:600;font-size:13px;color:#dff2f9;margin-bottom:4px}
+.m-body{font-size:12px;color:var(--txt-dim);line-height:1.55;white-space:pre-wrap}
+#inbox-compose{display:flex;gap:9px;margin-bottom:16px;max-width:900px}
+#inbox-compose select{width:150px}
+#inbox-compose input{flex:1}
+
+/* ═══════════════════════ FILES ═══════════════════════ */
+#files-wrap{display:grid;grid-template-columns:320px 1fr;gap:16px;height:calc(100% - 92px)}
+#file-tree{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow-y:auto;padding:10px}
+.fdir{font-family:var(--mono);font-size:9.5px;letter-spacing:1.5px;color:var(--gold-dim);margin:10px 6px 4px;text-transform:uppercase}
+.file-row{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:7px;cursor:pointer;
+  font-size:12px;color:var(--txt-dim);transition:.15s}
+.file-row:hover{background:#0c1826;color:var(--txt)}
+.file-row.sel{background:#0d2130;color:var(--cyan)}
+.file-row .fsz{margin-left:auto;font-family:var(--mono);font-size:9px;color:var(--txt-faint)}
+#file-view{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  display:flex;flex-direction:column}
+#fv-head{padding:11px 16px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:11px;
+  color:var(--cyan);letter-spacing:1px;display:flex;align-items:center;gap:10px}
+#fv-body{flex:1;overflow:auto;padding:16px}
+#fv-body pre{font-family:var(--mono);font-size:11.5px;line-height:1.65;color:#b9d9e6;white-space:pre-wrap;word-break:break-word}
+#fv-body img{max-width:100%;border-radius:8px}
+.files-empty{color:var(--txt-faint);text-align:center;padding:60px 20px;font-size:12.5px;line-height:2}
+
+/* ═══════════════════════ FINANCE ═══════════════════════ */
+.fin-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:980px}
+.fin-hero{grid-column:1/3;display:flex;align-items:center;gap:20px;background:
+  linear-gradient(120deg,#0d1a2a,#0a1420);border:1px solid var(--line2);border-radius:14px;padding:24px}
+.stripe-mark{width:54px;height:54px;border-radius:14px;background:#635bff;display:flex;align-items:center;
+  justify-content:center;font-family:var(--disp);font-weight:700;font-size:28px;color:#fff;box-shadow:0 8px 30px #635bff44}
+.fin-bal .amt{font-family:var(--disp);font-size:30px;font-weight:700;color:#eaffff}
+.fin-bal .lbl{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--txt-faint)}
+.fin-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.fin-tbl th{font-family:var(--mono);font-size:9px;letter-spacing:2px;color:var(--txt-faint);text-align:left;
+  padding:8px 10px;border-bottom:1px solid var(--line)}
+.fin-tbl td{padding:9px 10px;border-bottom:1px solid #0d1c2755;color:var(--txt-dim)}
+.fin-tbl td.amt{color:var(--green);font-family:var(--mono)}
+
+/* ═══════════════════════ INTEGRATIONS ═══════════════════════ */
+.int-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;max-width:980px}
+.int-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;position:relative}
+.int-card .ic{font-size:24px;margin-bottom:10px}
+.int-card .nm{font-family:var(--disp);font-weight:700;font-size:15px;letter-spacing:1px;color:#dff2f9}
+.int-card .ds{font-size:11.5px;color:var(--txt-dim);line-height:1.55;margin-top:6px}
+.int-soon{position:absolute;top:14px;right:14px;font-family:var(--mono);font-size:8px;letter-spacing:2px;
+  color:var(--violet);border:1px solid #a78bfa33;background:#a78bfa0d;padding:3px 9px;border-radius:9px}
+.int-live{position:absolute;top:14px;right:14px;font-family:var(--mono);font-size:8px;letter-spacing:2px;
+  color:var(--green);border:1px solid #3ce8a433;background:#3ce8a40d;padding:3px 9px;border-radius:9px}
+
+/* ═══════════════════════ MODEL PILL (shared) ═══════════════════════ */
+.model-pill{position:relative;display:inline-flex;align-items:center;background:#0a1420;
+  border:1px solid var(--line2);border-radius:20px;transition:.2s;max-width:100%}
+.model-pill:hover{border-color:var(--gold-dim)}
+.model-pill::after{content:"▾";position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  color:var(--gold);font-size:8px;pointer-events:none}
+.model-pill select{appearance:none;-webkit-appearance:none;background:transparent;border:none;
+  color:var(--gold);font-family:var(--mono);font-size:9.5px;letter-spacing:1.2px;
+  padding:6px 26px 6px 12px;cursor:pointer;outline:none;width:100%;text-overflow:ellipsis}
+.model-pill select:focus{box-shadow:none}
+.model-pill.cy{border-color:#39d2f033}
+.model-pill.cy::after{color:var(--cyan)}
+.model-pill.cy select{color:var(--cyan)}
+.model-pill option{background:#0a1420;color:var(--txt)}
+
+/* ═══════════════════════ CHAT PANEL ═══════════════════════ */
+#chat-head{padding:13px 15px 11px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,#080f19,#05090f)}
+.ch-row{display:flex;align-items:center;gap:12px}
+#chat-head .lead-ava{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:18px;color:#231803;position:relative;flex:none;
+  background:radial-gradient(circle at 35% 30%,#ffe9b0,var(--gold) 58%,#7a5a10);
+  box-shadow:0 0 18px var(--gold-glow)}
+#chat-head .lead-ava::before{content:"";position:absolute;inset:-5px;border-radius:50%;
+  border:1px dashed #f0b42955;animation:spin 12s linear infinite}
+#chat-head .who{min-width:0;flex:1}
+#chat-head .who b{font-family:var(--disp);letter-spacing:2.5px;font-size:14px;color:#eaffff;display:block}
+#chat-head .who small{font-size:10px;color:var(--txt-dim);display:block;margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lead-live{font-family:var(--mono);font-size:8.5px;letter-spacing:1.5px;color:var(--txt-faint);
+  display:flex;align-items:center;gap:6px;flex:none;border:1px solid var(--line);
+  border-radius:20px;padding:5px 10px;transition:.25s}
+#lead-live .pulse{width:6px;height:6px;border-radius:50%;background:var(--txt-faint);transition:.25s}
+#lead-live.busy{color:var(--gold);border-color:#f0b42944;background:#f0b4290d}
+#lead-live.busy .pulse{background:var(--gold);box-shadow:0 0 8px var(--gold);animation:blink 1s infinite}
+.ch-row2{display:flex;align-items:center;gap:9px;margin-top:11px}
+.ch-lbl{font-family:var(--mono);font-size:8px;letter-spacing:2px;color:var(--txt-faint);flex:none}
+.ch-row2 .model-pill{flex:1}
+
+#ticker{padding:8px 15px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:9.5px;
+  color:var(--txt-dim);letter-spacing:.5px;min-height:31px;display:flex;align-items:center;gap:9px;
+  overflow:hidden;background:#060b12}
+#ticker .tk-dot{width:5px;height:5px;border-radius:50%;background:var(--cyan);flex:none;
+  box-shadow:0 0 6px var(--cyan);animation:blink 1.4s infinite}
+#ticker-txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ticker span.fade{animation:tickFade 6s forwards}
+@keyframes tickFade{0%{opacity:0;transform:translateY(4px)}8%{opacity:1;transform:none}80%{opacity:1}100%{opacity:.3}}
+
+#chat-log{flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px 15px 6px;
+  display:flex;flex-direction:column;gap:13px}
+#chat-head,#ticker,#composer{flex:none}
+.msg{max-width:90%;line-height:1.6;font-size:12.5px;animation:msgIn .28s cubic-bezier(.2,.8,.3,1)}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.msg.user{align-self:flex-end;background:linear-gradient(145deg,#123243,#0c2230);
+  border:1px solid #39d2f030;border-radius:14px 14px 4px 14px;padding:11px 15px;color:#dcf4fc;
+  box-shadow:0 3px 14px #00000044}
+.msg.lead{align-self:flex-start;background:#0a131f;border:1px solid var(--line2);
+  border-radius:14px 14px 14px 4px;padding:12px 15px;color:var(--txt);box-shadow:0 3px 14px #00000044}
+.msg.lead .from{font-family:var(--mono);font-size:8px;letter-spacing:2.5px;color:var(--gold);
+  margin-bottom:7px;display:flex;align-items:center;gap:6px}
+.msg.lead .from::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#f0b42933,transparent)}
+.msg.sys{align-self:center;font-family:var(--mono);font-size:9px;color:var(--txt-faint);letter-spacing:1.5px;
+  border:1px dashed #1b3648;border-radius:9px;padding:6px 14px;max-width:96%;text-align:center}
+.msg.lead .md p{margin:0 0 9px}.msg.lead .md p:last-child{margin:0}
+.msg.lead .md code{font-family:var(--mono);background:#06101a;border:1px solid var(--line);
+  border-radius:4px;padding:1px 5px;font-size:11px;color:var(--cyan)}
+.msg.lead .md li{margin-left:16px;margin-bottom:5px}
+.msg.lead .md b{color:#eaffff}
+#chat-empty{margin:auto;text-align:center;padding:20px;animation:msgIn .4s ease}
+#chat-empty .ce-orb{width:54px;height:54px;margin:0 auto 16px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#ffe9b0,var(--gold) 55%,#5c4408);
+  box-shadow:0 0 30px var(--gold-glow);animation:orbPulse 3s infinite}
+#chat-empty h4{font-family:var(--disp);font-size:14px;letter-spacing:2.5px;color:#eaffff;margin-bottom:8px}
+#chat-empty p{font-size:11.5px;color:var(--txt-faint);line-height:1.8;max-width:270px;margin:0 auto}
+
+/* thinking bubble */
+#think-bubble{align-self:flex-start;max-width:92%;background:#0a121ccc;border:1px solid #f0b42926;
+  border-radius:14px;padding:11px 15px;cursor:pointer;display:none;transition:.2s}
+#think-bubble:hover{border-color:#f0b42955}
+#think-bubble.on{display:block}
+#think-line{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--txt-dim)}
+#think-line .spin{width:13px;height:13px;border-radius:50%;border:2px solid #f0b42933;
+  border-top-color:var(--gold);animation:spin 1s linear infinite;flex:none}
+#think-cur{position:relative;overflow:hidden;min-height:17px;flex:1}
+#think-cur span{display:inline-block;animation:thinkFade 2.6s ease forwards}
+@keyframes thinkFade{0%{opacity:0;transform:translateY(6px)}12%{opacity:1;transform:none}
+  78%{opacity:1}100%{opacity:.28}}
+#think-expand{display:none;margin-top:10px;border-top:1px dashed #1b3648;padding-top:10px;
+  font-family:var(--mono);font-size:10px;line-height:2;color:var(--txt-dim);max-height:190px;overflow-y:auto}
+#think-bubble.expanded #think-expand{display:block}
+#think-hint{font-family:var(--mono);font-size:8px;letter-spacing:1.5px;color:var(--txt-faint);
+  margin-top:7px;display:flex;align-items:center;gap:5px}
+#think-bubble.expanded #think-hint::before{content:"▴"}
+#think-bubble:not(.expanded) #think-hint::before{content:"▾"}
+
+/* composer */
+#composer{padding:11px 14px 13px;border-top:1px solid var(--line);background:#060b12}
+#quick-chips{display:flex;gap:7px;margin-bottom:10px;overflow-x:auto;padding-bottom:3px;
+  scrollbar-width:none;-ms-overflow-style:none}
+#quick-chips::-webkit-scrollbar{display:none}
+.qchip{flex:none;white-space:nowrap;font-family:var(--mono);font-size:9px;letter-spacing:1.2px;
+  color:var(--txt-dim);background:#0a141f;border:1px solid var(--line);border-radius:20px;
+  padding:6px 13px;cursor:pointer;transition:.18s;user-select:none}
+.qchip:hover{color:var(--cyan);border-color:var(--cyan-dim);background:#0c1a28;transform:translateY(-1px)}
+.qchip:active{transform:none}
+#composer .box{display:flex;align-items:flex-end;gap:10px;background:#080f19;
+  border:1px solid var(--line2);border-radius:15px;padding:10px 10px 10px 15px;transition:.22s;
+  box-shadow:inset 0 1px 0 #ffffff07,0 4px 18px #00000055}
+#composer .box:focus-within{border-color:#f0b42966;box-shadow:0 0 0 3px #f0b4291c,
+  inset 0 1px 0 #ffffff07,0 4px 22px #00000066}
+#chat-input{flex:1;background:transparent;border:none;resize:none;max-height:120px;min-height:24px;
+  line-height:1.6;font-size:13px;padding:3px 0;color:var(--txt)}
+#chat-input::placeholder{color:var(--txt-faint)}
+#chat-input:focus{box-shadow:none;border:none}
+#send-btn{width:38px;height:38px;border-radius:12px;border:none;flex:none;font-size:14px;
+  background:linear-gradient(180deg,#ffd970,var(--gold));color:#231803;transition:.2s;
+  display:flex;align-items:center;justify-content:center;box-shadow:0 3px 14px var(--gold-glow)}
+#send-btn:hover{transform:translateY(-2px);box-shadow:0 7px 22px var(--gold-glow)}
+#send-btn:active{transform:none}
+#send-btn:disabled{opacity:.35;transform:none;box-shadow:none;cursor:not-allowed}
+#comp-hint{display:flex;align-items:center;gap:7px;margin-top:9px;font-family:var(--mono);
+  font-size:8px;letter-spacing:1.5px;color:var(--txt-faint)}
+#comp-hint kbd{font-family:var(--mono);background:#0a141f;border:1px solid var(--line);
+  border-radius:4px;padding:2px 5px;font-size:8px;color:var(--txt-dim)}
+#comp-hint .sp{flex:1}
+.empty-note{color:var(--txt-faint);font-size:12px;text-align:center;padding:40px;line-height:2}
+#kanban .kcol{min-width:0}
+
+/* ═══════════════════════ RESPONSIVE ═══════════════════════ */
+@media (max-width:1400px){
+  #app{grid-template-columns:190px 1fr 370px}
+}
+@media (max-width:1180px){
+  #app{grid-template-columns:158px 1fr 340px}
+  .nav-item{font-size:11.5px;letter-spacing:.8px;padding:10px 9px;gap:8px}
+  .nav-item .ico{font-size:14px;width:16px}
+  #logo{font-size:14px;letter-spacing:2px}
+  #biz-switch{max-width:180px;font-size:12px}
+  #hq-stats{gap:8px}
+  .stat{padding:10px 12px}.stat .v{font-size:18px}
+  #kanban{grid-template-columns:1fr 1fr}
+  #files-wrap{grid-template-columns:240px 1fr}
+  .roster{grid-template-columns:1fr}
+}
+@media (max-width:980px){
+  #app{grid-template-columns:132px 1fr 310px}
+  header{gap:9px;padding:0 10px}
+  .hbtn{padding:6px 9px;font-size:10px}
+  #logo small{display:none}
+  .fin-grid{grid-template-columns:1fr}
+  .fin-hero{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="logo"><span class="orb"></span>BUSINESS<small>BUILDER</small></div>
+    <select id="biz-switch" title="Switch business"></select>
+    <span id="phase-badge" class="ph-plan">BOOTING</span>
+    <div class="hspacer"></div>
+    <button id="pause-btn" class="hbtn warn hidden">❚❚ PAUSE OPS</button>
+    <button id="resume-btn" class="hbtn hidden">▶ RESUME OPS</button>
+    <button id="new-biz-btn" class="hbtn">+ NEW VENTURE</button>
+    <span id="ws-dot" title="Live link"></span>
+    <button class="hbtn" onclick="closeWindow()" title="Close">✕</button>
+  </header>
+
+  <nav id="nav">
+    <div class="nav-item active" data-sec="hq"><span class="ico">⬡</span>HEADQUARTERS</div>
+    <div class="nav-item" data-sec="tasks"><span class="ico">☰</span>TASKS<span class="bubble hidden" id="nb-tasks"></span></div>
+    <div class="nav-item" data-sec="inbox"><span class="ico">✉</span>INBOX<span class="bubble gold hidden" id="nb-inbox"></span></div>
+    <div class="nav-item" data-sec="files"><span class="ico">▤</span>FILES</div>
+    <div class="nav-item" data-sec="finance"><span class="ico">$</span>FINANCE</div>
+    <div class="nav-item" data-sec="integrations"><span class="ico">⇌</span>POWER-UPS</div>
+    <div id="nav-foot">JARVIS AUTONOMOUS<br>BUSINESS DIVISION<br><span id="foot-clock">--:--:--</span></div>
+  </nav>
+
+  <main id="main">
+    <!-- ONBOARDING -->
+    <div id="onboard">
+      <div class="inner">
+        <h1>FOUND A <b>COMPANY</b></h1>
+        <div class="tag">DESCRIBE IT ONCE — AN AI TEAM RUNS IT 24/7</div>
+        <div id="found-box">
+          <textarea id="found-prompt" placeholder="e.g. Build and sell premium one-page websites to local restaurants. Find leads, build demo sites, and prepare outreach that closes deals…"></textarea>
+          <div id="found-actions">
+            <div id="found-hint">The Lead Architect will draft a plan and a named team.<br>Nothing runs until you approve both.</div>
+            <button id="found-btn" class="btn-gold">⚡ FOUND COMPANY</button>
+          </div>
+        </div>
+        <div id="biz-cards"></div>
+      </div>
+    </div>
+
+    <!-- STAGES: drafting / plan review / hiring rendered here -->
+    <div class="section" id="sec-stage"><div class="stage-wrap" id="stage-body"></div></div>
+
+    <!-- HQ -->
+    <div class="section on" id="sec-hq">
+      <div class="sec-title">HEADQUARTERS<span class="ln"></span></div>
+      <div id="hq-stats"></div>
+      <div id="hq-stage">
+        <svg id="hq-svg"></svg>
+        <div id="hq-nodes"></div>
+        <div id="agent-drawer">
+          <div id="ad-head"></div>
+          <div id="ad-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TASKS -->
+    <div class="section" id="sec-tasks">
+      <div class="sec-title">TASK OPERATIONS<span class="ln"></span>
+        <button class="btn-cyan" id="new-task-btn" style="font-size:11px;padding:8px 16px">+ CREATE TASK</button>
+      </div>
+      <div class="sec-sub">Every agent works its queue in parallel — finished work goes to the Lead for review.</div>
+      <div id="stuck-banner"><span>⟳</span><span id="stuck-txt"></span><button class="btn-ghost" id="unstuck-btn">Get things moving</button></div>
+      <div id="kanban"></div>
+    </div>
+
+    <!-- INBOX -->
+    <div class="section" id="sec-inbox">
+      <div class="sec-title">COMPANY INBOX<span class="ln"></span></div>
+      <div class="sec-sub">Live communications between the Lead, the team, and you.</div>
+      <div id="inbox-compose">
+        <select id="mail-to"></select>
+        <input id="mail-body" placeholder="Send a directive to the team…">
+        <button class="btn-cyan" id="mail-send">SEND</button>
+      </div>
+      <div id="inbox-list"></div>
+    </div>
+
+    <!-- FILES -->
+    <div class="section" id="sec-files">
+      <div class="sec-title">DELIVERABLES<span class="ln"></span>
+        <button class="btn-ghost" id="files-refresh" style="font-size:11px">⟳ REFRESH</button>
+      </div>
+      <div class="sec-sub" id="files-path">Everything the company produces lands on your machine.</div>
+      <div id="files-wrap">
+        <div id="file-tree"></div>
+        <div id="file-view">
+          <div id="fv-head">SELECT A FILE</div>
+          <div id="fv-body"><div class="files-empty">◇<br>Pick a deliverable to preview it here.</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FINANCE -->
+    <div class="section" id="sec-finance">
+      <div class="sec-title">FINANCE<span class="ln"></span></div>
+      <div class="sec-sub">Connect Stripe so revenue this company generates lands in your account — and so any app the team codes can take payments through it.</div>
+      <div id="finance-body"></div>
+    </div>
+
+    <!-- INTEGRATIONS -->
+    <div class="section" id="sec-integrations">
+      <div class="sec-title">POWER-UPS<span class="ln"></span></div>
+      <div class="sec-sub">Connectors that make this company 10× more powerful. Stripe is live today — the rest are on the roadmap.</div>
+      <div class="int-grid" id="int-grid"></div>
+    </div>
+  </main>
+
+  <!-- CHAT -->
+  <aside id="chatpane">
+    <div id="chat-head">
+      <div class="ch-row">
+        <div class="lead-ava">♔</div>
+        <div class="who"><b id="lead-name">LEAD ARCHITECT</b>
+          <small id="lead-sub">Orchestrating the team</small></div>
+        <div id="lead-live"><span class="pulse"></span><span id="lead-live-txt">IDLE</span></div>
+      </div>
+      <div class="ch-row2">
+        <span class="ch-lbl">MODEL</span>
+        <div class="model-pill"><select id="lead-model-sel" title="Model powering the Lead Architect"></select></div>
+      </div>
+    </div>
+    <div id="ticker"><span class="tk-dot"></span><span id="ticker-txt" class="fade">Awaiting operations…</span></div>
+    <div id="chat-log">
+      <div id="chat-empty">
+        <div class="ce-orb"></div>
+        <h4>YOUR LEAD ARCHITECT</h4>
+        <p>Ask for a status report, push the team, create work, or unblock anything.
+           Everything they do streams here live.</p>
+      </div>
+      <div id="think-bubble" onclick="this.classList.toggle('expanded')">
+        <div id="think-line"><span class="spin"></span><div id="think-cur"><span>Thinking…</span></div></div>
+        <div id="think-expand"></div>
+        <div id="think-hint">TRACK LIVE PROGRESS</div>
+      </div>
+    </div>
+    <div id="composer">
+      <div id="quick-chips">
+        <span class="qchip" data-q="Give me a full status report.">◈ STATUS REPORT</span>
+        <span class="qchip" data-q="What has the team produced so far? List the deliverables.">▤ DELIVERABLES</span>
+        <span class="qchip" data-q="Anything blocked or stuck? Fix it.">⚠ UNBLOCK</span>
+        <span class="qchip" data-q="What should we do next to make money faster?">⇗ NEXT MOVES</span>
+        <span class="qchip" data-q="Hire nobody new — but rebalance the workload across the team so nobody is idle.">⚖ REBALANCE</span>
+      </div>
+      <div class="box">
+        <textarea id="chat-input" rows="1" placeholder="Message the Lead Architect…"></textarea>
+        <button id="send-btn" title="Send">➤</button>
+      </div>
+      <div id="comp-hint"><kbd>ENTER</kbd> SEND <kbd>SHIFT+ENTER</kbd> NEW LINE
+        <span class="sp"></span><span id="comp-model">—</span></div>
+    </div>
+  </aside>
+</div>
+
+<!-- new task modal -->
+<div class="modal-bg hidden" id="task-modal-bg">
+  <div class="modal">
+    <h3>CREATE TASK</h3>
+    <div class="frow"><label>TITLE</label><input id="tm-title" placeholder="What needs to be done"></div>
+    <div class="frow"><label>DESCRIPTION — include a definition of done</label><textarea id="tm-desc"></textarea></div>
+    <div class="frow"><label>ASSIGN TO</label><select id="tm-assignee"></select></div>
+    <div class="frow"><label>PRIORITY (1 = highest)</label><select id="tm-priority">
+      <option value="1">1 — Critical</option><option value="2">2 — High</option>
+      <option value="3" selected>3 — Normal</option><option value="4">4 — Low</option></select></div>
+    <div class="macts"><button class="btn-ghost" onclick="hideTaskModal()">CANCEL</button>
+      <button class="btn-gold" id="tm-create" style="padding:10px 20px;font-size:12px">QUEUE TASK</button></div>
+  </div>
+</div>
+
+<!-- task detail modal -->
+<div class="modal-bg hidden" id="td-modal-bg">
+  <div class="modal" id="td-modal"></div>
+</div>
+
+<script>
+/* ═══════════════════ STATE ═══════════════════ */
+const S = {
+  bizId: null, biz: null, ws: null, wsOk: false,
+  section: 'hq', models: [], selectedAgent: null, selectedFile: null,
+  chatThinking: [], leadBusy: false, lastInboxSeen: 0, particles: [],
+};
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const timeAgo = (ts) => {
+  if (!ts) return '';
+  const d = Date.now()/1000 - ts;
+  if (d < 60) return 'just now';
+  if (d < 3600) return Math.floor(d/60) + 'm ago';
+  if (d < 86400) return Math.floor(d/3600) + 'h ago';
+  return Math.floor(d/86400) + 'd ago';
+};
+/* pretty, human names for the allowed model pool */
+const MODEL_LABELS = {
+  'openrouter/free': 'OpenRouter Free',
+  'deepseek-v4-flash-free': 'DeepSeek V4 Flash',
+  'mimo-v2.5-free': 'MiMo v2.5',
+  'nemotron-3-ultra-free': 'Nemotron 3 Ultra',
+  'google/gemma-4-31b-it:free': 'Gemma 4 31B',
+  'openai/gpt-oss-120b': 'GPT-OSS 120B',
+};
+const MODEL_SHORT = {
+  'openrouter/free': 'OR Free', 'deepseek-v4-flash-free': 'DeepSeek V4',
+  'mimo-v2.5-free': 'MiMo v2.5', 'nemotron-3-ultra-free': 'Nemotron 3',
+  'google/gemma-4-31b-it:free': 'Gemma 4 31B', 'openai/gpt-oss-120b': 'GPT-OSS 120B',
+};
+const modelLabel = (m) => !m || m === 'auto' ? 'Auto (self-healing)' : (MODEL_LABELS[m] || m);
+const modelShort = (m) => !m || m === 'auto' ? '⚙ Auto' : (MODEL_SHORT[m] || m);
+/* withAuto: workers may run on "auto" (rotates the pool). short: compact pills. */
+function modelOptions(sel, withAuto = true, short = false){
+  const lbl = short ? modelShort : modelLabel;
+  return (withAuto ? `<option value="auto" ${(!sel||sel==='auto')?'selected':''}>${short?'⚙ Auto':'⚙ '+modelLabel('auto')}</option>` : '')
+    + S.models.map(m => `<option value="${m}" ${sel===m?'selected':''}>${lbl(m)}</option>`).join('');
+}
+async function setAgentModel(agentId, model){
+  await fetch(`/api/business/${S.bizId}/agent_model`, {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({agent_id: agentId, model})});
+}
+const mdLite = (t) => {
+  let h = esc(t);
+  h = h.replace(/```([\s\S]*?)```/g, (m, c) => `<code>${c.trim()}</code>`);
+  h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
+  h = h.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  h = h.replace(/^[-•] (.+)$/gm, '<li>$1</li>');
+  return h.split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('');
+};
+function closeWindow(){ try{ window.pywebview.api.close_self(); }catch(e){ window.close(); } }
+
+/* ═══════════════════ INIT ═══════════════════ */
+async function init(){
+  setInterval(()=>{ $('foot-clock').textContent = new Date().toLocaleTimeString(); }, 1000);
+  try{ S.models = (await (await fetch('/api/business/models')).json()).models || []; }catch(e){ S.models=[]; }
+  if (!S.models.length) S.models = Object.keys(MODEL_LABELS);   // offline fallback
+  await refreshBizList();
+  const last = localStorage.getItem('biz_last');
+  const list = window._bizList || [];
+  if (last && list.some(b => b.id === last)) openBusiness(last);
+  else if (list.length === 1) openBusiness(list[0].id);
+  else showOnboard();
+}
+
+async function refreshBizList(){
+  try{
+    const r = await (await fetch('/api/business/list')).json();
+    window._bizList = r.businesses || [];
+  }catch(e){ window._bizList = []; }
+  renderBizCards(); renderBizSwitch();
+}
+
+function renderBizSwitch(){
+  const sel = $('biz-switch');
+  const list = window._bizList || [];
+  sel.innerHTML = list.map(b => `<option value="${b.id}" ${b.id===S.bizId?'selected':''}>${esc(b.name)}</option>`).join('')
+    || '<option>— no ventures —</option>';
+  sel.onchange = () => openBusiness(sel.value);
+}
+
+function renderBizCards(){
+  const list = window._bizList || [];
+  $('biz-cards').innerHTML = list.map(b => `
+    <div class="biz-card" onclick="openBusiness('${b.id}')">
+      <div><div class="nm">${esc(b.name)}</div>
+      <div class="meta">${b.team} AGENTS · ${b.tasks_done}/${b.tasks_total} TASKS DONE</div></div>
+      <span class="ph" style="color:${b.phase==='running'?'var(--green)':'var(--txt-dim)'};border-color:${b.phase==='running'?'#3ce8a444':'var(--line2)'}">${esc(b.phase.replace('_',' '))}</span>
+      <button class="del" onclick="event.stopPropagation();deleteBiz('${b.id}',this)" title="Delete venture">✕</button>
+    </div>`).join('');
+}
+
+async function deleteBiz(id, el){
+  if (!confirm('Shut down and delete this venture? Workspace files on disk are kept.')) return;
+  await fetch('/api/business/' + id, {method:'DELETE'});
+  if (S.bizId === id){ S.bizId = null; S.biz = null; if (S.ws) S.ws.close(); showOnboard(); }
+  refreshBizList();
+}
+
+function showOnboard(){ $('onboard').style.display = 'flex'; }
+function hideOnboard(){ $('onboard').style.display = 'none'; }
+
+$('found-btn').onclick = async () => {
+  const p = $('found-prompt').value.trim();
+  if (p.length < 8){ $('found-prompt').focus(); return; }
+  $('found-btn').disabled = true; $('found-btn').textContent = 'IGNITING…';
+  try{
+    const r = await (await fetch('/api/business/create', {method:'POST',
+      headers:{'Content-Type':'application/json'}, body: JSON.stringify({prompt: p})})).json();
+    if (r.success){ await refreshBizList(); openBusiness(r.id); $('found-prompt').value=''; }
+    else alert(r.error || 'Failed to create business');
+  } finally { $('found-btn').disabled = false; $('found-btn').textContent = '⚡ FOUND COMPANY'; }
+};
+$('new-biz-btn').onclick = () => { showOnboard(); refreshBizList(); };
+
+/* ═══════════════════ WS + STATE FLOW ═══════════════════ */
+function openBusiness(id){
+  if (!id) return;
+  S.bizId = id; localStorage.setItem('biz_last', id);
+  hideOnboard(); connectWS();
+  fetch('/api/business/' + id).then(r => r.json()).then(st => { if (!st.error){ S.biz = st; renderAll(); } });
+}
+
+function connectWS(){
+  if (S.ws){ try{ S.ws.onclose = null; S.ws.close(); }catch(e){} }
+  const ws = new WebSocket(`ws://${location.host}/ws/business/${S.bizId}`);
+  S.ws = ws;
+  ws.onopen = () => { S.wsOk = true; $('ws-dot').classList.add('on'); };
+  ws.onclose = () => { S.wsOk = false; $('ws-dot').classList.remove('on');
+    setTimeout(() => { if (S.bizId) connectWS(); }, 2500); };
+  ws.onmessage = (e) => {
+    let m; try{ m = JSON.parse(e.data); }catch(err){ return; }
+    if (m.kind === 'state'){ S.biz = m.state; renderAll(); }
+    else if (m.kind === 'event') handleEvent(m.event);
+    else if (m.kind === 'lead_thinking') pushThinking(m.label, m.detail);
+    else if (m.kind === 'lead_reply') leadReply(m.content);
+    else if (m.kind === 'lead_busy') setLeadBusy(m.busy);
+  };
+}
+
+function handleEvent(ev){
+  if (!S.biz) return;
+  S.biz.activity = S.biz.activity || [];
+  S.biz.activity.push(ev);
+  const label = tickerLabel(ev);
+  if (label) setTicker(label);
+  // live-merge cheap updates
+  if (ev.type === 'agent_status'){
+    const a = (S.biz.team||[]).find(x => x.name === ev.agent);
+    if (a){ a.status = ev.status; a.status_detail = ev.detail; }
+    if (S.section === 'hq') renderHQ();
+  } else if (ev.type === 'task_update' || ev.type === 'task_created'){
+    fetchStateSoon();
+  } else if (ev.type === 'inbox'){
+    S.biz.inbox = S.biz.inbox || []; S.biz.inbox.push(ev.message);
+    if (S.section === 'inbox') renderInbox(); updateBadges();
+  } else if (ev.type === 'worker_tool'){
+    if (S.leadBusy) pushThinking(`${ev.agent}: ${ev.label}`);
+    if (S.section === 'hq') pulseAgent(ev.agent);
+  } else if (ev.type === 'phase'){ fetchStateSoon(); }
+  else if (ev.type === 'review_approved' || ev.type === 'review_revise' || ev.type === 'worker_submitted'){ fetchStateSoon(); }
+}
+
+let _fetchTimer = null;
+function fetchStateSoon(){
+  clearTimeout(_fetchTimer);
+  _fetchTimer = setTimeout(async () => {
+    try{ const st = await (await fetch('/api/business/' + S.bizId)).json();
+      if (!st.error){ S.biz = st; renderAll(); } }catch(e){}
+  }, 350);
+}
+
+function tickerLabel(ev){
+  switch(ev.type){
+    case 'worker_tool': return `${ev.agent} › ${ev.label}`;
+    case 'worker_start': return `${ev.agent} started: ${ev.title}`;
+    case 'worker_submitted': return `${ev.agent} submitted “${ev.title}” for review`;
+    case 'review_approved': return `♔ Lead approved: ${ev.title}`;
+    case 'review_revise': return `♔ Lead requested changes`;
+    case 'inbox': return `✉ ${ev.message.from} → ${ev.message.to}`;
+    case 'phase': return ev.label || '';
+    case 'heartbeat': return ev.label || '';
+    case 'error': return `⚠ ${ev.label}`;
+    default: return ev.label || '';
+  }
+}
+function setTicker(text){
+  const t = $('ticker-txt');
+  t.classList.remove('fade'); void t.offsetWidth;
+  t.textContent = text; t.classList.add('fade');
+}
+
+/* ═══════════════════ RENDER ROOT ═══════════════════ */
+function renderAll(){
+  if (!S.biz) return;
+  renderTopbar(); updateBadges(); renderLeadModel();
+  const ph = S.biz.phase;
+  const staged = ['drafting','plan_review','hiring','draft_failed'].includes(ph);
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('on'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.sec === S.section));
+  if (staged){ $('sec-stage').classList.add('on'); renderStage(); }
+  else {
+    $('sec-' + S.section).classList.add('on');
+    ({hq: renderHQ, tasks: renderTasks, inbox: renderInbox, files: renderFilesLazy,
+      finance: renderFinance, integrations: renderIntegrations})[S.section]();
+  }
+}
+
+document.querySelectorAll('.nav-item').forEach(n => n.onclick = () => {
+  S.section = n.dataset.sec;
+  if (S.section === 'inbox') S.lastInboxSeen = (S.biz?.inbox||[]).length;
+  renderAll();
+});
+
+function renderTopbar(){
+  const ph = S.biz.phase;
+  const badge = $('phase-badge');
+  const map = {running:['● LIVE — 24/7','ph-running'], paused:['❚❚ PAUSED','ph-paused'],
+    drafting:['DRAFTING PLAN','ph-plan'], plan_review:['PLAN REVIEW','ph-plan'],
+    hiring:['HIRING','ph-hiring'], draft_failed:['DRAFT FAILED','ph-paused']};
+  const [txt, cls] = map[ph] || [ph, 'ph-plan'];
+  badge.textContent = txt; badge.className = cls;
+  $('pause-btn').classList.toggle('hidden', ph !== 'running');
+  $('resume-btn').classList.toggle('hidden', ph !== 'paused');
+  renderBizSwitch();
+}
+/* Lead Architect model — selectable from the chat header at any time */
+function renderLeadModel(){
+  const cur = S.biz?.lead_model || 'openrouter/free';
+  const sel = $('lead-model-sel');
+  if (sel.dataset.cur !== cur || !sel.options.length){
+    sel.innerHTML = modelOptions(cur, false);
+    sel.dataset.cur = cur;
+  }
+  $('comp-model').textContent = modelLabel(cur).toUpperCase();
+  const team = (S.biz?.team || []).filter(a => a.hired).length;
+  $('lead-sub').textContent = team
+    ? `Orchestrating ${team} employee${team>1?'s':''}` : 'Orchestrating the team';
+}
+$('lead-model-sel').onchange = async (e) => {
+  const m = e.target.value;
+  if (S.biz) S.biz.lead_model = m;
+  $('comp-model').textContent = modelLabel(m).toUpperCase();
+  $('lead-model-sel').dataset.cur = m;
+  await setAgentModel('lead', m);
+  addChatMsg('sys', `Lead Architect switched to ${modelLabel(m)}`);
+};
+
+$('pause-btn').onclick = () => fetch(`/api/business/${S.bizId}/pause`, {method:'POST'});
+$('resume-btn').onclick = () => fetch(`/api/business/${S.bizId}/resume`, {method:'POST'});
+
+function updateBadges(){
+  const tasks = S.biz.tasks || [];
+  const active = tasks.filter(t => ['queued','in_progress','review','revision'].includes(t.status)).length;
+  $('nb-tasks').textContent = active; $('nb-tasks').classList.toggle('hidden', !active);
+  const unread = Math.max(0, (S.biz.inbox||[]).length - S.lastInboxSeen);
+  $('nb-inbox').textContent = unread; $('nb-inbox').classList.toggle('hidden', !unread || S.section==='inbox');
+}
+
+/* ═══════════════════ STAGES ═══════════════════ */
+function stageDots(now){
+  const steps = [['BRIEF',0],['PLAN',1],['TEAM',2],['LAUNCH',3]];
+  return `<div class="step-dots">` + steps.map(([l,i]) =>
+    `<div class="sdot ${i<now?'done':i===now?'now':''}"><i></i>${l}</div>`).join('') + `</div>`;
+}
+
+function renderStage(){
+  const ph = S.biz.phase, el = $('stage-body');
+  if (ph === 'drafting'){
+    el.innerHTML = `${stageDots(1)}
+      <div class="drafting-orb"><div class="drafting-ring"></div><div class="drafting-ring r2"></div></div>
+      <div class="drafting-txt">LEAD ARCHITECT IS DRAFTING YOUR COMPANY…</div>
+      <div class="drafting-sub">Business model · execution plan · the team to hire.<br>This takes under a minute.</div>`;
+    return;
+  }
+  if (ph === 'draft_failed'){
+    el.innerHTML = `${stageDots(1)}
+      <div class="stage-head"><h2 style="color:var(--red)">DRAFT FAILED</h2>
+      <p>Every model in the pool was unreachable. This is usually temporary.</p></div>
+      <div class="stage-actions"><button class="btn-gold" onclick="retryPlan()">⟳ RETRY DRAFT</button></div>`;
+    return;
+  }
+  if (ph === 'plan_review'){
+    const p = S.biz.plan || {steps: []};
+    el.innerHTML = `${stageDots(1)}
+      <div class="stage-head"><h2>THE PLAN</h2><p>Edit anything — nothing runs until you approve.</p></div>
+      <div class="glass">
+        <div class="plan-name-row"><input id="plan-name" value="${esc(S.biz.name)}"></div>
+        <textarea id="plan-summary">${esc(S.biz.summary)}</textarea>
+        <div class="plan-steps" id="plan-steps">
+          ${p.steps.map((s, i) => `
+            <div class="pstep" data-id="${s.id}">
+              <span class="num">${String(i+1).padStart(2,'0')}</span>
+              <textarea>${esc(s.text)}</textarea>
+              <button class="rm" onclick="this.parentElement.remove()">✕</button>
+            </div>`).join('')}
+        </div>
+        <button class="btn-ghost" style="margin-top:12px" onclick="addPlanStep()">+ ADD STEP</button>
+      </div>
+      <div class="stage-actions">
+        <span class="ch-lbl" style="align-self:center">DRAFTED BY</span>
+        <div class="model-pill" style="align-self:center">
+          <select id="stage-lead-model" onchange="pickLeadModel(this.value)">${modelOptions(S.biz.lead_model, false)}</select>
+        </div>
+        <button class="btn-ghost" onclick="retryPlan()">⟳ REDRAFT</button>
+        <button class="btn-gold" onclick="approvePlan()">✓ APPROVE PLAN</button>
+      </div>`;
+    el.querySelectorAll('textarea').forEach(autoGrow);
+    return;
+  }
+  if (ph === 'hiring'){
+    const team = S.biz.team || [];
+    el.innerHTML = `${stageDots(2)}
+      <div class="stage-head"><h2>MEET YOUR TEAM</h2>
+      <p>The Lead proposes these hires. Rename them, rewrite missions, pick the model each one thinks with — then hire.</p></div>
+      <div class="cand" style="border-color:#f0b42944;margin-bottom:14px">
+        <div class="cand-top">
+          <div class="cand-ava" style="background:radial-gradient(circle at 35% 30%,#ffe9b0,#f0b429 58%,#7a5a10);color:#231803">♔</div>
+          <div style="flex:1">
+            <div class="a-name" style="text-align:left;margin:0">LEAD ARCHITECT</div>
+            <div class="a-title" style="text-align:left">ORCHESTRATOR · REVIEWS ALL WORK</div>
+          </div>
+        </div>
+        <div class="mrow"><label>MODEL</label>
+          <select id="hire-lead-model">${modelOptions(S.biz.lead_model, false)}</select></div>
+      </div>
+      <div class="roster">
+        ${team.map(a => `
+          <div class="cand" data-id="${a.id}">
+            <div class="cand-top"><div class="cand-ava">${esc(a.emoji || '◉')}</div>
+              <div style="flex:1"><input class="nm" value="${esc(a.name)}"><input class="tt" value="${esc(a.title)}"></div></div>
+            <textarea class="ms">${esc(a.mission)}</textarea>
+            <div class="mrow"><label>MODEL</label><select class="mdl">${modelOptions(a.model)}</select></div>
+          </div>`).join('')}
+      </div>
+      <div class="stage-actions">
+        <button class="btn-gold" onclick="hireTeam()">⚡ HIRE TEAM & GO LIVE</button>
+      </div>
+      <p style="text-align:center;color:var(--txt-faint);font-size:11px;margin-top:12px">
+        ${(S.biz._draft_tasks || []).length || 'Initial'} tasks are queued and will start the moment you hire.</p>`;
+    return;
+  }
+}
+function autoGrow(t){ const f=()=>{t.style.height='auto';t.style.height=(t.scrollHeight)+'px'}; t.oninput=f; f(); }
+function addPlanStep(){
+  const box = $('plan-steps');
+  const div = document.createElement('div');
+  div.className = 'pstep'; div.dataset.id = 'new' + Math.random().toString(36).slice(2,8);
+  div.innerHTML = `<span class="num">▸</span><textarea placeholder="New step…"></textarea>
+    <button class="rm" onclick="this.parentElement.remove()">✕</button>`;
+  box.appendChild(div); autoGrow(div.querySelector('textarea'));
+}
+async function savePlanEdits(){
+  const steps = [...document.querySelectorAll('#plan-steps .pstep')].map(d => ({
+    id: d.dataset.id, text: d.querySelector('textarea').value }));
+  await fetch(`/api/business/${S.bizId}/plan`, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name: $('plan-name').value, summary: $('plan-summary').value, steps})});
+}
+async function approvePlan(){ await savePlanEdits();
+  await fetch(`/api/business/${S.bizId}/approve_plan`, {method:'POST'}); }
+async function retryPlan(){ await fetch(`/api/business/${S.bizId}/retry_plan`, {method:'POST'}); fetchStateSoon(); }
+async function pickLeadModel(model){
+  if (S.biz) S.biz.lead_model = model;
+  await setAgentModel('lead', model);
+  renderLeadModel();
+}
+async function hireTeam(){
+  const leadSel = $('hire-lead-model');
+  if (leadSel) await pickLeadModel(leadSel.value);
+  const team = [...document.querySelectorAll('.cand[data-id]')].map(d => ({
+    id: d.dataset.id, name: d.querySelector('.nm').value, title: d.querySelector('.tt').value,
+    mission: d.querySelector('.ms').value, model: d.querySelector('.mdl').value }));
+  await fetch(`/api/business/${S.bizId}/plan`, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({team})});
+  await fetch(`/api/business/${S.bizId}/hire`, {method:'POST'});
+  addChatMsg('sys', 'Team hired — the company is live. The Lead reports here.');
+}
+
+/* ═══════════════════ HEADQUARTERS ═══════════════════ */
+function renderHQ(){
+  const team = (S.biz.team || []).filter(a => a.hired);
+  const tasks = S.biz.tasks || [];
+  const done = tasks.filter(t => t.status==='done').length;
+  const active = tasks.filter(t => ['in_progress'].includes(t.status)).length;
+  const working = team.filter(a => a.status === 'working').length;
+  $('hq-stats').innerHTML = `
+    <div class="stat"><div class="v gold">${team.length}</div><div class="l">AGENTS ON PAYROLL</div></div>
+    <div class="stat"><div class="v cy">${working}</div><div class="l">WORKING NOW</div></div>
+    <div class="stat"><div class="v">${active}</div><div class="l">TASKS IN FLIGHT</div></div>
+    <div class="stat"><div class="v gr">${done}/${tasks.length}</div><div class="l">DELIVERED</div></div>`;
+
+  const stage = $('hq-stage'), nodes = $('hq-nodes');
+  const W = stage.clientWidth || 800, H = stage.clientHeight || 480;
+  const n = team.length;
+  const PAD = 10, MIN_COL = 104;
+  // Workers wrap into as many rows as the pane needs. Each one owns an
+  // exclusive column slot, so nodes can never overlap or clip — however
+  // many are hired and however narrow the window gets.
+  const ROW_GAP = 172;                 // > tallest node, so rows never collide
+  const perRow = Math.max(1, Math.min(n || 1, Math.floor((W - PAD * 2) / MIN_COL)));
+  const rows = Math.max(1, Math.ceil(n / perRow));
+  const cx = W / 2;
+  // LEAD_DROP clears the whole lead node (orb + name + status + model pill)
+  // so the worker row can never paint over it.
+  const LEAD_DROP = 192;
+  const groupH = LEAD_DROP + (rows - 1) * ROW_GAP + 136;
+  const cy = Math.max(78, (H - groupH) / 2 + 18);
+  const firstRowY = cy + LEAD_DROP;
+  // If the fan is taller than the pane, the stage scrolls instead of squashing.
+  const contentH = Math.max(H, firstRowY + (rows - 1) * ROW_GAP + 136);
+  const arcH = rows === 1 ? Math.min(26, H * 0.05) : 0;
+
+  const leadModel = S.biz.lead_model || 'openrouter/free';
+  let html = agentNodeHTML({id:'lead', name: 'LEAD', title: 'Chief Architect', emoji:'♔',
+      status: S.leadBusy ? 'working' : (S.biz.phase==='running' ? 'idle' : S.biz.phase),
+      model: leadModel, isLead: true}, cx, cy, 160);
+
+  const positions = [];
+  team.forEach((a, i) => {
+    const row = Math.floor(i / perRow), idx = i % perRow;
+    const inRow = Math.min(perRow, n - row * perRow);
+    const colW = (W - PAD * 2) / inRow;
+    const nodeW = Math.max(72, Math.min(150, colW - 10));
+    const x = PAD + colW * (idx + 0.5);
+    const t = inRow === 1 ? 0.5 : (idx + 0.5) / inRow;
+    const y = firstRowY + row * ROW_GAP - arcH * Math.sin(t * Math.PI);
+    positions.push({a, x, y});
+    html += agentNodeHTML(a, x, y, nodeW);
+  });
+  nodes.innerHTML = html;
+  nodes.style.height = contentH + 'px';
+
+  // SVG links
+  const svg = $('hq-svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${contentH}`);
+  svg.style.height = contentH + 'px';
+  svg.innerHTML = positions.map(({a, x, y}) => {
+    const on = a.status === 'working';
+    const y1 = cy + 46, y2 = y - 36;                 // orb edge → orb edge
+    const mid = y1 + (y2 - y1) * 0.55;
+    const d = `M ${cx} ${y1} C ${cx} ${mid}, ${x} ${mid}, ${x} ${y2}`;
+    return `<path d="${d}" fill="none"
+      stroke="${on ? '#39d2f0' : '#1b4a5e'}" stroke-width="${on ? 1.6 : 1}"
+      stroke-dasharray="${on ? '7 5' : '3 7'}" opacity="${on ? 0.85 : 0.35}"
+      data-agent="${esc(a.name)}">
+      ${on ? `<animate attributeName="stroke-dashoffset" from="24" to="0" dur="0.9s" repeatCount="indefinite"/>` : ''}
+    </path>`;
+  }).join('');
+
+  nodes.querySelectorAll('.agent-node[data-agent]').forEach(n => {
+    n.onclick = () => openDrawer(n.dataset.agent);
+  });
+  nodes.querySelectorAll('select.a-model').forEach(sel => {
+    sel.onclick = (e) => e.stopPropagation();
+    sel.onchange = async (e) => {
+      e.stopPropagation();
+      const id = sel.dataset.agent;
+      if (id === 'lead'){ S.biz.lead_model = sel.value; renderLeadModel(); }
+      else { const a = (S.biz.team||[]).find(x => x.id === id); if (a) a.model = sel.value; }
+      await setAgentModel(id, sel.value);
+    };
+  });
+}
+
+function agentNodeHTML(a, x, y, nodeW = 150){
+  const isLead = !!a.isLead;
+  const st = a.status || 'idle';
+  const stCls = st === 'working' ? 'st-working' : st === 'paused' ? 'st-paused'
+    : st === 'blocked' ? 'st-blocked' : 'st-idle';
+  const stTxt = st === 'working' ? '● WORKING' : st === 'idle' ? 'IDLE'
+    : st === 'paused' ? 'PAUSED' : esc(String(st).toUpperCase());
+  const modelOpts = modelOptions(a.model, !isLead, true);
+  const chip = (!isLead && st === 'working' && a.status_detail)
+    ? `<div class="a-task-chip" title="${esc(a.status_detail)}">▸ ${esc(a.status_detail)}</div>` : '';
+  return `<div class="agent-node ${isLead?'lead':''} ${st==='working'?'working':''} ${st==='blocked'?'blockedst':''}"
+      style="left:${x}px;top:${y - (isLead?60:44)}px;width:${nodeW}px;margin-left:${-nodeW/2}px"
+      ${isLead?'':`data-agent="${esc(a.name)}"`}>
+    <div class="a-orb"><div class="ring"></div>${esc(a.emoji || '◉')}</div>
+    <div class="a-name">${esc(a.name)}</div>
+    <div class="a-title">${esc(a.title || '')}</div>
+    <div class="a-status ${stCls}">${stTxt}</div>
+    <div><select class="a-model" data-agent="${isLead?'lead':a.id}">${modelOpts}</select></div>
+    ${chip}
+  </div>`;
+}
+
+async function changeAgentModel(agentId, model){
+  const a = (S.biz.team||[]).find(x => x.id === agentId);
+  if (a) a.model = model;
+  await setAgentModel(agentId, model);
+  if (S.section === 'hq') renderHQ();
+}
+
+function pulseAgent(name){
+  // light flash on the working agent's link — handled by CSS animation already
+}
+
+function openDrawer(name){
+  const a = (S.biz.team||[]).find(x => x.name === name);
+  if (!a) return;
+  const tasks = (S.biz.tasks||[]).filter(t => t.assignee === a.name);
+  const current = tasks.find(t => t.status === 'in_progress');
+  const queue = tasks.filter(t => ['queued','revision'].includes(t.status));
+  const doneN = tasks.filter(t => t.status==='done').length;
+  let log = [];
+  tasks.forEach(t => (t.log||[]).slice(-6).forEach(l => log.push(l)));
+  log.sort((x,y) => x.ts - y.ts); log = log.slice(-10);
+  $('ad-head').innerHTML = `
+    <div class="cand-ava">${esc(a.emoji||'◉')}</div>
+    <div style="flex:1"><div class="a-name" style="margin:0;text-align:left">${esc(a.name)}</div>
+    <div class="a-title" style="text-align:left">${esc(a.title)}</div></div>
+    <button class="btn-ghost" onclick="$('agent-drawer').classList.remove('open')">✕</button>`;
+  $('ad-body').innerHTML = `
+    <div class="ad-sec">MISSION</div><div style="font-size:12px;color:var(--txt-dim);line-height:1.6">${esc(a.mission||'—')}</div>
+    <div class="ad-sec">MODEL</div>
+    <div class="model-pill cy" style="width:100%">
+      <select onchange="changeAgentModel('${a.id}', this.value)">${modelOptions(a.model)}</select></div>
+    <div class="ad-sec">NOW</div>
+    ${current ? `<div class="ad-task"><div class="tt">${esc(current.title)}</div>
+       <div class="st" style="color:var(--cyan)">IN PROGRESS · ${timeAgo(current.updated_at)}</div></div>`
+      : `<div style="color:var(--txt-faint);font-size:12px">Standing by.</div>`}
+    <div class="ad-sec">QUEUE (${queue.length}) · DELIVERED (${doneN})</div>
+    ${queue.map(t => `<div class="ad-task"><div class="tt">${esc(t.title)}</div>
+      <div class="st" style="color:${t.status==='revision'?'var(--violet)':'var(--txt-faint)'}">${t.status.toUpperCase()}</div></div>`).join('')
+      || '<div style="color:var(--txt-faint);font-size:12px">Queue clear.</div>'}
+    <div class="ad-sec">RECENT ACTIONS</div>
+    <div class="ad-log">${log.map(l => `▸ ${esc(l.label)}`).join('<br>') || 'No actions yet.'}</div>`;
+  $('agent-drawer').classList.add('open');
+}
+
+/* ═══════════════════ TASKS ═══════════════════ */
+const KCOLS = [
+  ['BACKLOG', 'Queued up, waiting for an agent', '#6d93a3', ['queued','blocked']],
+  ['IN PROGRESS', 'Being worked right now', '#39d2f0', ['in_progress']],
+  ['IN REVIEW', "On the Lead's desk", '#a78bfa', ['review','revision']],
+  ['DONE', 'Approved and delivered', '#3ce8a4', ['done']],
+];
+function renderTasks(){
+  const tasks = S.biz.tasks || [];
+  const now = Date.now()/1000;
+  const stuck = tasks.filter(t => ['queued','in_progress','blocked'].includes(t.status)
+    && now - (t.updated_at||now) > 900);
+  $('stuck-banner').style.display = stuck.length ? 'flex' : 'none';
+  if (stuck.length) $('stuck-txt').textContent =
+    `${stuck.length} task${stuck.length>1?'s':''} ha${stuck.length>1?'ve':'s'}n't moved in a while and may be stuck.`;
+  $('kanban').innerHTML = KCOLS.map(([name, sub, color, sts]) => {
+    const items = tasks.filter(t => sts.includes(t.status))
+      .sort((a,b) => (b.updated_at||0) - (a.updated_at||0));
+    return `<div class="kcol">
+      <div class="kcol-head"><span class="dot" style="background:${color};box-shadow:0 0 8px ${color}"></span>
+        ${name}<span class="cnt">${items.length}</span></div>
+      <div class="kcol-sub">${sub}</div>
+      ${items.map(t => kcardHTML(t)).join('')}
+    </div>`;
+  }).join('');
+  document.querySelectorAll('.kcard').forEach(c => c.onclick = () => showTaskDetail(c.dataset.id));
+}
+function kcardHTML(t){
+  const badge = t.status === 'revision' ? '<span class="kbadge kb-rev">REVISION</span>'
+    : t.status === 'blocked' ? '<span class="kbadge kb-blocked">BLOCKED</span>' : '';
+  return `<div class="kcard ${t.status==='in_progress'?'working':''} ${t.status==='blocked'?'blocked':''}" data-id="${t.id}">
+    <span class="kid">${t.id}</span>
+    <div class="kt">${esc(t.title)}</div>
+    <div class="kd">${esc(t.description||'')}</div>
+    <div class="kfoot"><span class="kass">${esc(t.assignee||'—')}</span>${badge}
+    <span class="ktime">${timeAgo(t.updated_at)}</span></div></div>`;
+}
+function showTaskDetail(id){
+  const t = (S.biz.tasks||[]).find(x => x.id === id);
+  if (!t) return;
+  const res = t.result || {};
+  $('td-modal').innerHTML = `
+    <h3>${esc(t.title)}</h3>
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap">
+      <span class="kass">${esc(t.assignee)}</span>
+      <span class="kbadge" style="color:var(--txt-dim);border:1px solid var(--line2)">${t.status.toUpperCase()}</span>
+      ${t.revision_round ? `<span class="kbadge kb-rev">ROUND ${t.revision_round}</span>` : ''}
+    </div>
+    <div class="frow"><label>BRIEF</label>
+      <div style="font-size:12.5px;color:var(--txt-dim);line-height:1.6;white-space:pre-wrap">${esc(t.description)}</div></div>
+    ${res.summary ? `<div class="frow"><label>SUBMITTED WORK</label>
+      <div style="font-size:12.5px;line-height:1.6;white-space:pre-wrap">${esc(res.summary)}</div></div>` : ''}
+    ${(res.files||[]).length ? `<div class="frow"><label>FILES</label>
+      <div style="font-family:var(--mono);font-size:11px;color:var(--cyan);line-height:1.9">${res.files.map(esc).join('<br>')}</div></div>` : ''}
+    ${t.review_notes ? `<div class="frow"><label>LEAD'S REVIEW</label>
+      <div style="font-size:12px;color:var(--violet);line-height:1.6">${esc(t.review_notes)}</div></div>` : ''}
+    ${(t.log||[]).length ? `<div class="frow"><label>ACTION LOG</label>
+      <div class="ad-log">${t.log.slice(-14).map(l => `▸ ${esc(l.label)}`).join('<br>')}</div></div>` : ''}
+    <div class="macts"><button class="btn-ghost" onclick="hideTaskDetail()">CLOSE</button></div>`;
+  $('td-modal-bg').classList.remove('hidden');
+}
+function hideTaskDetail(){ $('td-modal-bg').classList.add('hidden'); }
+$('td-modal-bg').onclick = (e) => { if (e.target === $('td-modal-bg')) hideTaskDetail(); };
+
+$('new-task-btn').onclick = () => {
+  $('tm-assignee').innerHTML = (S.biz.team||[]).filter(a=>a.hired)
+    .map(a => `<option>${esc(a.name)}</option>`).join('');
+  $('task-modal-bg').classList.remove('hidden'); $('tm-title').focus();
+};
+function hideTaskModal(){ $('task-modal-bg').classList.add('hidden'); }
+$('task-modal-bg').onclick = (e) => { if (e.target === $('task-modal-bg')) hideTaskModal(); };
+$('tm-create').onclick = async () => {
+  const title = $('tm-title').value.trim();
+  if (!title) return;
+  await fetch(`/api/business/${S.bizId}/task`, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({title, description: $('tm-desc').value,
+      assignee: $('tm-assignee').value, priority: parseInt($('tm-priority').value)})});
+  $('tm-title').value=''; $('tm-desc').value=''; hideTaskModal();
+};
+$('unstuck-btn').onclick = () => {
+  sendChat("Some tasks look stuck. Investigate and get things moving — requeue or reassign whatever is stalled.");
+};
+
+/* ═══════════════════ INBOX ═══════════════════ */
+function renderInbox(){
+  S.lastInboxSeen = (S.biz.inbox||[]).length; updateBadges();
+  $('mail-to').innerHTML = `<option value="lead">♔ Lead</option><option value="all">◎ Everyone</option>` +
+    (S.biz.team||[]).filter(a=>a.hired).map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+  const mails = [...(S.biz.inbox||[])].reverse();
+  $('inbox-list').innerHTML = mails.map(m => {
+    const chipCls = (who) => who === 'lead' ? 'mc-lead' : who === 'founder' ? 'mc-founder' : 'mc-agent';
+    const kind = m.kind === 'review' ? '<span class="m-kind mk-review">review</span>'
+      : m.kind === 'alert' ? '<span class="m-kind mk-alert">alert</span>' : '';
+    return `<div class="mail">
+      <div class="mail-head">
+        <span class="mchip ${chipCls(m.from)}">${esc(m.from)}</span><span class="m-arrow">➜</span>
+        <span class="mchip ${chipCls(m.to)}">${esc(m.to)}</span>${kind}
+        <span class="m-time">${timeAgo(m.ts)}</span></div>
+      <div class="m-subj">${esc(m.subject||'')}</div>
+      <div class="m-body">${esc(m.body||'')}</div></div>`;
+  }).join('') || '<div class="empty-note">No communications yet.<br>Messages between agents appear here in real time.</div>';
+}
+$('mail-send').onclick = async () => {
+  const body = $('mail-body').value.trim();
+  if (!body) return;
+  await fetch(`/api/business/${S.bizId}/inbox`, {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({to: $('mail-to').value, body})});
+  $('mail-body').value = '';
+};
+$('mail-body').addEventListener('keydown', e => { if (e.key === 'Enter') $('mail-send').click(); });
+
+/* ═══════════════════ FILES ═══════════════════ */
+let _filesCache = null;
+function renderFilesLazy(){ renderFiles(); }
+async function renderFiles(){
+  try{
+    const r = await (await fetch(`/api/business/${S.bizId}/files`)).json();
+    _filesCache = r;
+    $('files-path').innerHTML = `Workspace on your machine: <span style="font-family:var(--mono);color:var(--cyan)">${esc(r.workspace)}</span>`;
+    const files = r.files || [];
+    if (!files.length){
+      $('file-tree').innerHTML = '<div class="files-empty">No deliverables yet.<br>Files appear the moment agents produce them.</div>';
+      return;
+    }
+    const groups = {};
+    files.forEach(f => {
+      const dir = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '/';
+      (groups[dir] = groups[dir] || []).push(f);
+    });
+    $('file-tree').innerHTML = Object.keys(groups).sort().map(dir => `
+      <div class="fdir">▸ ${esc(dir)}</div>` +
+      groups[dir].map(f => `
+        <div class="file-row ${S.selectedFile===f.path?'sel':''}" data-p="${esc(f.path)}">
+          <span>${fileIcon(f.path)}</span><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.path.split('/').pop())}</span>
+          <span class="fsz">${fmtSize(f.size)}</span></div>`).join('')).join('');
+    document.querySelectorAll('.file-row').forEach(row => row.onclick = () => openFile(row.dataset.p));
+  }catch(e){}
+}
+function fileIcon(p){
+  const e = p.split('.').pop().toLowerCase();
+  if (['png','jpg','jpeg','gif','webp','svg','ico'].includes(e)) return '🖼';
+  if (['html','css','js','ts','jsx','tsx','py','json'].includes(e)) return '⌬';
+  if (['md','txt','doc','docx','pdf'].includes(e)) return '▤';
+  return '◇';
+}
+function fmtSize(n){ return n > 1048576 ? (n/1048576).toFixed(1)+' MB' : n > 1024 ? (n/1024).toFixed(0)+' KB' : n+' B'; }
+async function openFile(path){
+  S.selectedFile = path;
+  document.querySelectorAll('.file-row').forEach(r => r.classList.toggle('sel', r.dataset.p === path));
+  $('fv-head').textContent = path;
+  $('fv-body').innerHTML = '<div class="files-empty">Loading…</div>';
+  const r = await (await fetch(`/api/business/${S.bizId}/file?path=` + encodeURIComponent(path))).json();
+  if (r.image) $('fv-body').innerHTML = `<img src="${r.image}">`;
+  else if (r.binary) $('fv-body').innerHTML = `<div class="files-empty">${esc(r.note || 'Binary file — no preview.')}</div>`;
+  else $('fv-body').innerHTML = `<pre>${esc(r.content || '')}</pre>`;
+}
+$('files-refresh').onclick = renderFiles;
+
+/* ═══════════════════ FINANCE ═══════════════════ */
+async function renderFinance(){
+  const el = $('finance-body');
+  el.innerHTML = '<div class="empty-note">Checking Stripe link…</div>';
+  let f = {};
+  try{ f = await (await fetch(`/api/business/${S.bizId}/finance`)).json(); }catch(e){}
+  if (!f.connected){
+    el.innerHTML = `
+      <div class="fin-grid">
+        <div class="fin-hero">
+          <div class="stripe-mark">S</div>
+          <div style="flex:1">
+            <div style="font-family:var(--disp);font-size:18px;font-weight:700;letter-spacing:1px;color:#eaffff">Connect your Stripe account</div>
+            <div style="color:var(--txt-dim);font-size:12px;margin-top:6px;line-height:1.6">
+              Paste a Stripe <b>secret key</b> (sk_test_… or sk_live_…). JARVIS stores it locally on this machine only,
+              uses it to show your revenue here, and lets apps the team builds accept payments into your account.</div>
+            <div style="display:flex;gap:10px;margin-top:14px">
+              <input id="stripe-key" type="password" placeholder="sk_live_…" style="flex:1">
+              <button class="btn-cyan" id="stripe-connect">CONNECT</button>
+            </div>
+            <div id="stripe-err" style="color:var(--red);font-size:11px;margin-top:8px"></div>
+          </div>
+        </div>
+      </div>`;
+    $('stripe-connect').onclick = async () => {
+      $('stripe-err').textContent = '';
+      const r = await (await fetch(`/api/business/${S.bizId}/finance/connect`, {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({secret_key: $('stripe-key').value})})).json();
+      if (r.success) renderFinance(); else $('stripe-err').textContent = r.error || 'Failed.';
+    };
+    return;
+  }
+  const avail = (f.available||[]).map(b => `${b.amount.toFixed(2)} ${b.currency}`).join(' · ') || '0.00';
+  const pend = (f.pending||[]).map(b => `${b.amount.toFixed(2)} ${b.currency}`).join(' · ') || '0.00';
+  el.innerHTML = `
+    <div class="fin-grid">
+      <div class="fin-hero">
+        <div class="stripe-mark">S</div>
+        <div class="fin-bal" style="flex:1"><div class="amt">${avail}</div><div class="lbl">AVAILABLE BALANCE · ${(f.mode||'').toUpperCase()} MODE · ${esc(f.key_masked||'')}</div></div>
+        <div class="fin-bal"><div class="amt" style="font-size:20px;color:var(--txt-dim)">${pend}</div><div class="lbl">PENDING</div></div>
+        <button class="btn-ghost" id="stripe-dc">DISCONNECT</button>
+      </div>
+      <div class="glass" style="grid-column:1/3">
+        <div class="ad-sec" style="margin-top:0">RECENT PAYMENTS</div>
+        ${f.error ? `<div style="color:var(--orange);font-size:12px">${esc(f.error)}</div>` : `
+        <table class="fin-tbl"><tr><th>AMOUNT</th><th>DESCRIPTION</th><th>STATUS</th><th>WHEN</th></tr>
+          ${(f.recent||[]).map(c => `<tr><td class="amt">${c.amount.toFixed(2)} ${c.currency}</td>
+            <td>${esc(c.desc||'—')}</td><td>${c.paid?'✓ paid':'…'}</td><td>${timeAgo(c.ts)}</td></tr>`).join('')
+            || '<tr><td colspan="4" style="color:var(--txt-faint)">No payments yet — they will appear here the moment revenue lands.</td></tr>'}
+        </table>`}
+      </div>
+    </div>`;
+  $('stripe-dc').onclick = async () => {
+    if (!confirm('Disconnect Stripe from this venture?')) return;
+    await fetch(`/api/business/${S.bizId}/finance/disconnect`, {method:'POST'});
+    renderFinance();
+  };
+}
+
+/* ═══════════════════ INTEGRATIONS ═══════════════════ */
+const INTEGRATIONS = [
+  ['💳','Stripe Payments','Revenue collection + payments inside every app the team ships.', true],
+  ['💬','WhatsApp Sales Desk','Agents talk to customers directly over WhatsApp — answer questions, close sales, send payment links.', false],
+  ['✈','Telegram Concierge','A customer-facing Telegram bot manned by your team, 24/7.', false],
+  ['✉','Email Outreach Engine','Cold + follow-up sequences written and sent by the marketer via Gmail.', false],
+  ['♯','Social Autopilot','Content Creator posts to X / Instagram / TikTok on a schedule.', false],
+  ['◈','Domain & Hosting','One-click deploy of built sites to a live domain (Vercel / Cloudflare).', false],
+  ['⌖','SEO Rank Tracker','Scout monitors rankings and feeds new keyword tasks to the team.', false],
+  ['☎','Voice Receptionist','A JARVIS voice line that answers customer calls and books jobs.', false],
+  ['∑','Analytics Brain','Live conversion + traffic data piped into the Lead\'s decisions.', false],
+  ['⛁','CRM Sync','Leads and deals mirrored to Notion / HubSpot automatically.', false],
+];
+function renderIntegrations(){
+  $('int-grid').innerHTML = INTEGRATIONS.map(([ic, nm, ds, live]) => `
+    <div class="int-card"><div class="ic">${ic}</div>
+      <div class="nm">${nm}</div><div class="ds">${ds}</div>
+      ${live ? '<span class="int-live">LIVE</span>' : '<span class="int-soon">COMING SOON</span>'}</div>`).join('');
+}
+
+/* ═══════════════════ CHAT ═══════════════════ */
+function addChatMsg(role, text){
+  const log = $('chat-log');
+  const empty = $('chat-empty');
+  if (empty) empty.remove();
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  if (role === 'lead') div.innerHTML = `<div class="from">♔ LEAD ARCHITECT</div><div class="md">${mdLite(text)}</div>`;
+  else div.textContent = text;
+  log.insertBefore(div, $('think-bubble'));
+  log.scrollTop = log.scrollHeight;
+}
+function setLeadBusy(b){
+  S.leadBusy = b;
+  $('lead-live').classList.toggle('busy', b);
+  $('lead-live-txt').textContent = b ? 'WORKING' : 'IDLE';
+  const tb = $('think-bubble');
+  if (b){ S.chatThinking = []; $('think-expand').innerHTML = ''; tb.classList.add('on');
+    $('think-cur').innerHTML = '<span>Thinking…</span>';
+    $('chat-log').appendChild(tb); $('chat-log').scrollTop = 1e9;
+  } else { tb.classList.remove('on'); tb.classList.remove('expanded'); }
+  if (S.section === 'hq') renderHQ();
+}
+function pushThinking(label, detail){
+  if (!S.leadBusy) return;
+  S.chatThinking.push(label);
+  const cur = $('think-cur');
+  cur.innerHTML = `<span>${esc(label)}</span>`;
+  $('think-expand').innerHTML = S.chatThinking.map(l => '▸ ' + esc(l)).join('<br>');
+  $('think-expand').scrollTop = 1e9;
+}
+function leadReply(text){ addChatMsg('lead', text); }
+
+function sendChat(text){
+  text = (text || $('chat-input').value).trim();
+  if (!text) return;
+  if (!S.ws || S.ws.readyState !== 1){
+    addChatMsg('sys', 'Live link is down — reconnecting. Try again in a moment.');
+    if (S.bizId) connectWS();
+    return;
+  }
+  addChatMsg('user', text);
+  S.ws.send(JSON.stringify({type: 'chat', content: text}));
+  $('chat-input').value = ''; $('chat-input').style.height = 'auto';
+}
+$('send-btn').onclick = () => sendChat();
+$('chat-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); sendChat(); }
+});
+$('chat-input').addEventListener('input', function(){
+  this.style.height = 'auto'; this.style.height = Math.min(this.scrollHeight, 110) + 'px';
+});
+document.querySelectorAll('.qchip').forEach(c => c.onclick = () => sendChat(c.dataset.q));
+
+/* periodic soft refresh keeps long-running views honest */
+setInterval(() => {
+  if (S.bizId && S.biz && !['drafting'].includes(S.biz.phase)) {
+    if (S.section === 'files' && document.visibilityState === 'visible') return; // manual
+    fetch('/api/business/' + S.bizId).then(r => r.json()).then(st => {
+      if (!st.error){ S.biz = st;
+        if (['hq','tasks'].includes(S.section)) renderAll(); else { renderTopbar(); updateBadges(); } }
+    }).catch(()=>{});
+  }
+}, 20000);
+
+window.addEventListener('resize', () => { if (S.section === 'hq' && S.biz) renderHQ(); });
+init();
+</script>
+</body>
+</html>
